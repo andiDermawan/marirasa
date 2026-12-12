@@ -73,7 +73,10 @@ class SellerRepository {
     _ => null,
   };
 
-  List<MenuModel> _defaultMenusForCurrentStore() => switch (_currentStoreId) {
+  List<MenuModel> _defaultMenusForCurrentStore() =>
+      _defaultMenusForStore(_currentStoreId);
+
+  List<MenuModel> _defaultMenusForStore(String storeId) => switch (storeId) {
     's1' => List.from(mockMenus),
     's2' => [
       MenuModel(
@@ -225,13 +228,15 @@ class SellerRepository {
 
     final key = _dataKey('menus', ownerId: ownerId);
     final savedMenus = await LocalDatabase.instance.readJson(key);
-    if (savedMenus is! List) return;
-    final menus = savedMenus
-        .map(
-          (entry) =>
-              ModelCodec.menuFromJson(Map<String, dynamic>.from(entry as Map)),
-        )
-        .toList();
+    final menus = savedMenus is List
+        ? savedMenus
+              .map(
+                (entry) => ModelCodec.menuFromJson(
+                  Map<String, dynamic>.from(entry as Map),
+                ),
+              )
+              .toList()
+        : _defaultMenusForStore(storeId);
     final idx = menus.indexWhere((m) => m.id == menuId);
     if (idx == -1 || menus[idx].isPreOrder) return;
     final nextStock = (menus[idx].stock + delta).clamp(0, 999999);
@@ -565,7 +570,7 @@ class SellerRepository {
                 ),
               )
               .toList()
-        : <OrderModel>[];
+        : _defaultOrdersForStore(_storeIdFor(ownerId));
     orders.insert(0, routedOrder);
     await database.writeJson(
       key,
@@ -801,6 +806,52 @@ class SellerRepository {
 
   // Store Profile & Settings
   StoreProfileData getStoreProfile() => _storeProfile;
+
+  // Seller Payouts
+  Future<List<Map<String, dynamic>>> getPayoutHistory() async {
+    await initialize();
+    final saved = await LocalDatabase.instance.readJson(_dataKey('payouts'));
+    if (saved is! List) return [];
+    return saved
+        .map((entry) => Map<String, dynamic>.from(entry as Map))
+        .toList();
+  }
+
+  Future<double> getWithdrawableBalance() async {
+    await initialize();
+    final completedTotal = _orders
+        .where((o) => o.status == 'Selesai')
+        .fold<double>(0, (sum, o) => sum + o.totalPrice);
+    final payouts = await getPayoutHistory();
+    final withdrawn = payouts.fold<double>(
+      0,
+      (sum, p) => sum + ((p['amount'] as num?)?.toDouble() ?? 0),
+    );
+    return (completedTotal - withdrawn).clamp(0.0, double.infinity);
+  }
+
+  Future<bool> requestPayout({
+    required double amount,
+    required String destination,
+  }) async {
+    await initialize();
+    final dest = destination.trim();
+    if (amount <= 0 || dest.isEmpty) return false;
+    final balance = await getWithdrawableBalance();
+    if (amount > balance + 0.0001) return false;
+
+    final payouts = await getPayoutHistory();
+    final now = DateTime.now();
+    payouts.insert(0, {
+      'id': 'payout_${now.microsecondsSinceEpoch}',
+      'amount': amount,
+      'destination': dest,
+      'createdAt': now.toIso8601String(),
+    });
+    await LocalDatabase.instance.writeJson(_dataKey('payouts'), payouts);
+    ordersNotifier.value++;
+    return true;
+  }
 
   Future<void> updateStoreProfile(StoreProfileData data) async {
     await initialize();

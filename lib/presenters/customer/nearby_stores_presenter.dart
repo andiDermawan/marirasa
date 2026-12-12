@@ -13,13 +13,19 @@ class NearbyStoresPresenter extends BasePresenter<NearbyStoresView> {
   final CustomerRepository _customerRepo;
   final List<String> filters = ['Semua', 'Terdekat', 'Populer', 'Diskon', 'Bintang 4+'];
   String selectedFilter = 'Semua';
+  String searchQuery;
 
-  NearbyStoresPresenter({CustomerRepository? customerRepo})
-      : _customerRepo = customerRepo ?? CustomerRepository();
+  NearbyStoresPresenter({
+    CustomerRepository? customerRepo,
+    this.searchQuery = '',
+  }) : _customerRepo = customerRepo ?? CustomerRepository();
 
   Future<void> loadStores() async {
     view?.showLoading();
-    final stores = await _customerRepo.getNearbyStores(filter: selectedFilter);
+    final stores = await _customerRepo.getNearbyStores(
+      filter: selectedFilter,
+      query: searchQuery,
+    );
     view?.hideLoading();
     view?.showFilters(filters, selectedFilter);
     view?.showStores(stores);
@@ -27,6 +33,11 @@ class NearbyStoresPresenter extends BasePresenter<NearbyStoresView> {
 
   void onFilterSelected(String filter) {
     selectedFilter = filter;
+    loadStores();
+  }
+
+  void onSearchChanged(String query) {
+    searchQuery = query;
     loadStores();
   }
 }

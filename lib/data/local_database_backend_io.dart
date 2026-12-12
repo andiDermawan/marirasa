@@ -775,7 +775,7 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
     await _upsert(db, 'stores', 'id', id, {
       'seller_id': sellerId,
       'name': _string(store, 'name'),
-      if (categoryId != null) 'category_id': categoryId,
+      'category_id': ?categoryId,
       'description': _string(store, 'subtitle'),
       'address': _string(store, 'address'),
       'rating': _double(store, 'rating'),
@@ -974,7 +974,7 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
       'is_preorder': _boolInt(product['isPreOrder']),
       'stock': _int(product, 'stock', fallback: 10),
       'preorder_eta': _string(product, 'preOrderEta', fallback: '1-2 hari'),
-      if (categoryId != null) 'category_id': categoryId,
+      'category_id': ?categoryId,
       if (product.containsKey('isFavorite'))
         'is_favorite': _boolInt(product['isFavorite']),
       'sort_order': position,
@@ -1124,7 +1124,7 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
     await _upsert(db, 'stores', 'id', storeId, {
       'seller_id': sellerId,
       'name': _string(profile, 'name'),
-      if (categoryId != null) 'category_id': categoryId,
+      'category_id': ?categoryId,
       'description': _string(profile, 'description'),
       'address': _string(profile, 'address'),
       'phone': _string(profile, 'phone'),
@@ -1476,7 +1476,7 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
       'paymentMethod': row['payment_method'],
       'deliveryFee': row['delivery_fee'],
       'createdAt': row['created_at'],
-      if (store != null) 'store': store,
+      'store': ?store,
     };
   }
 

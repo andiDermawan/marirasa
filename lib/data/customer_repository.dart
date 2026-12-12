@@ -35,6 +35,7 @@ class CustomerRepository {
   List<CustomerOrderModel> _activeOrders = List.from(mockActiveOrders);
   List<CustomerOrderModel> _historyOrders = List.from(mockHistoryOrders);
   List<CustomerChatModel> _chats = List.from(mockCustomerChats);
+  final Map<String, Map<String, dynamic>> _reviews = {};
   String _customerOwnerId = 'guest';
   Future<void>? _initialization;
   bool _initialized = false;
@@ -56,6 +57,7 @@ class CustomerRepository {
     _activeOrders = List.from(mockActiveOrders);
     _historyOrders = List.from(mockHistoryOrders);
     _chats = List.from(mockCustomerChats);
+    _reviews.clear();
     _customerOwnerId = 'guest';
     _walletData = null;
     _cartStore = null;
@@ -80,6 +82,15 @@ class CustomerRepository {
     final chats = await database.readJson(_userDataKey('chats'));
     final cart = await database.readJson(_userDataKey('cart'));
     final wallet = await database.readJson(_userDataKey('wallet'));
+    final reviews = await database.readJson('customer.reviews');
+    if (reviews is Map) {
+      _reviews.clear();
+      reviews.forEach((key, value) {
+        if (value is Map) {
+          _reviews[key.toString()] = Map<String, dynamic>.from(value);
+        }
+      });
+    }
     if (stores is List) {
       _stores = stores
           .map(
@@ -695,18 +706,106 @@ class CustomerRepository {
     await _persistStores();
   }
 
-  Future<List<StoreModel>> getNearbyStores({String filter = 'Semua'}) async {
+  Future<List<StoreModel>> getNearbyStores({
+    String filter = 'Semua',
+    String query = '',
+  }) async {
     await initialize();
-    if (filter == 'Terdekat') {
-      final sorted = List<StoreModel>.from(_stores);
-      sorted.sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
-      return sorted;
-    } else if (filter == 'Populer') {
-      final sorted = List<StoreModel>.from(_stores);
-      sorted.sort((a, b) => b.rating.compareTo(a.rating));
-      return sorted;
+    final q = query.trim().toLowerCase();
+    Iterable<StoreModel> result = _stores;
+
+    if (q.isNotEmpty) {
+      result = result.where((store) {
+        final storeMatch =
+            store.name.toLowerCase().contains(q) ||
+            store.subtitle.toLowerCase().contains(q) ||
+            store.address.toLowerCase().contains(q);
+        if (storeMatch) return true;
+        return _products.any(
+          (p) =>
+              p.storeId == store.id &&
+              (p.name.toLowerCase().contains(q) ||
+                  p.subtitle.toLowerCase().contains(q)),
+        );
+      });
     }
-    return List.from(_stores);
+
+    if (filter == 'Diskon') {
+      result = result.where(
+        (store) =>
+            store.tags.any((t) => t.toLowerCase().contains('diskon')),
+      );
+    } else if (filter == 'Bintang 4+') {
+      result = result.where((store) => store.rating >= 4.0);
+    }
+
+    final list = result.toList();
+    if (filter == 'Terdekat') {
+      list.sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
+    } else if (filter == 'Populer' || filter == 'Bintang 4+') {
+      list.sort((a, b) => b.rating.compareTo(a.rating));
+    }
+    return list;
+  }
+
+  bool hasReviewedOrder(String orderId) => _reviews.containsKey(orderId);
+
+  Future<bool> submitOrderReview({
+    required CustomerOrderModel order,
+    required int rating,
+    required String comment,
+  }) async {
+    await initialize();
+    if (rating < 1 || rating > 5 || hasReviewedOrder(order.orderId)) {
+      return false;
+    }
+
+    final storeId = order.store?.id ??
+        _stores
+            .firstWhere(
+              (s) => s.name == order.storeName,
+              orElse: () => _stores.first,
+            )
+            .id;
+
+    _reviews[order.orderId] = {
+      'orderId': order.orderId,
+      'storeId': storeId,
+      'rating': rating,
+      'comment': comment.trim(),
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+
+    final storeIdx = _stores.indexWhere((s) => s.id == storeId);
+    if (storeIdx != -1) {
+      final current = _stores[storeIdx];
+      final nextCount = current.reviewsCount + 1;
+      final nextRating =
+          ((current.rating * current.reviewsCount) + rating) / nextCount;
+      _stores[storeIdx] = StoreModel(
+        id: current.id,
+        sellerId: current.sellerId,
+        name: current.name,
+        subtitle: current.subtitle,
+        address: current.address,
+        rating: double.parse(nextRating.toStringAsFixed(1)),
+        reviewsCount: nextCount,
+        startingPrice: current.startingPrice,
+        distanceKm: current.distanceKm,
+        deliveryTimeMinutes: current.deliveryTimeMinutes,
+        imagePath: current.imagePath,
+        tags: current.tags,
+        operatingHours: current.operatingHours,
+        isOpen: current.isOpen,
+        priceRange: current.priceRange,
+        menuVariations: current.menuVariations,
+      );
+      await _persistStores();
+    }
+
+    await LocalDatabase.instance.writeJson('customer.reviews', _reviews);
+    ordersNotifier.value++;
+    return true;
   }
 
   Future<StoreModel?> getStoreById(String id) async {
@@ -1362,5 +1461,13 @@ class CustomerRepository {
     );
     await _persistChats();
     chatsNotifier.value++;
+    if (isCourier) {
+      final user = AuthRepository().currentUser;
+      await DriverRepository().addCustomerReplyForCourier(
+        customerName: user?.name ?? 'Pelanggan',
+        customerId: user?.id,
+        message: text,
+      );
+    }
   }
 }

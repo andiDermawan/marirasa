@@ -125,7 +125,9 @@ class DeliveryCheckoutPresenter extends BasePresenter<DeliveryCheckoutView> {
       view?.onOrderPlaced(order);
     } on InsufficientWalletBalanceException {
       view?.onError(
-        'Saldo atau Koin tidak cukup untuk membayar pesanan ini. Pilih metode pembayaran lain.',
+        paymentMethod == 'Koin'
+            ? 'Koin tidak cukup untuk membayar pesanan ini. Pilih metode pembayaran lain.'
+            : 'Saldo tidak cukup untuk membayar pesanan ini. Pilih metode pembayaran lain atau isi saldo.',
       );
     } on OrderValidationException catch (e) {
       view?.onError(e.message);

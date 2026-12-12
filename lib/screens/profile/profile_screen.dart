@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ui_marirasa/data/seller_repository.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/screens/auth/driver_register_screen.dart';
 import 'package:ui_marirasa/screens/auth/login_screen.dart';
@@ -213,9 +214,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                           ],
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          'ID: MR-882910',
-                          style: TextStyle(
+                        Text(
+                          'ID: ${SellerRepository().currentSellerId}',
+                          style: const TextStyle(
                             color: AppColors.textGrey,
                             fontSize: 13,
                           ),

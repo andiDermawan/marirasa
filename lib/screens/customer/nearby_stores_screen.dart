@@ -6,7 +6,9 @@ import 'package:ui_marirasa/screens/customer/restaurant_detail_screen.dart';
 import 'package:ui_marirasa/widgets/app_image.dart';
 
 class NearbyStoresScreen extends StatefulWidget {
-  const NearbyStoresScreen({super.key});
+  final String initialQuery;
+
+  const NearbyStoresScreen({super.key, this.initialQuery = ''});
 
   @override
   State<NearbyStoresScreen> createState() => _NearbyStoresScreenState();
@@ -15,6 +17,7 @@ class NearbyStoresScreen extends StatefulWidget {
 class _NearbyStoresScreenState extends State<NearbyStoresScreen>
     implements NearbyStoresView {
   late final NearbyStoresPresenter _presenter;
+  late final TextEditingController _searchCtrl;
   List<StoreModel> _stores = [];
   bool _isLoading = false;
   String _activeFilter = 'Semua';
@@ -23,13 +26,16 @@ class _NearbyStoresScreenState extends State<NearbyStoresScreen>
   @override
   void initState() {
     super.initState();
-    _presenter = NearbyStoresPresenter()..attachView(this);
+    _searchCtrl = TextEditingController(text: widget.initialQuery);
+    _presenter = NearbyStoresPresenter(searchQuery: widget.initialQuery)
+      ..attachView(this);
     _presenter.loadStores();
   }
 
   @override
   void dispose() {
     _presenter.detachView();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -103,6 +109,35 @@ class _NearbyStoresScreenState extends State<NearbyStoresScreen>
                   ),
                 ),
               ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFFF2F2F2),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: TextField(
+                controller: _searchCtrl,
+                onChanged: _presenter.onSearchChanged,
+                decoration: const InputDecoration(
+                  hintText: 'Cari toko atau menu marinasi...',
+                  hintStyle: TextStyle(color: AppColors.textGrey, fontSize: 13),
+                  prefixIcon: Icon(
+                    Icons.search,
+                    color: AppColors.textGrey,
+                    size: 20,
+                  ),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                ),
+              ),
             ),
           ),
           // Filter Chips

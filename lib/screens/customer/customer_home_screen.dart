@@ -26,6 +26,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
   );
 
   late final CustomerHomePresenter _presenter;
+  final TextEditingController _searchCtrl = TextEditingController();
 
   CustomerWalletInfo? _wallet;
   List<Map<String, dynamic>> _promoBanners = [];
@@ -63,6 +64,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
   void dispose() {
     _carouselTimer?.cancel();
     _presenter.detachView();
+    _searchCtrl.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -207,8 +209,19 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
                 ),
               ],
             ),
-            child: const TextField(
-              decoration: InputDecoration(
+            child: TextField(
+              controller: _searchCtrl,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (query) {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        NearbyStoresScreen(initialQuery: query.trim()),
+                  ),
+                );
+              },
+              decoration: const InputDecoration(
                 hintText: 'Temukan rasa favoritmu di MariRasa',
                 hintStyle: TextStyle(color: AppColors.textLight, fontSize: 13),
                 prefixIcon: Icon(

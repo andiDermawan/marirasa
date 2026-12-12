@@ -20,11 +20,13 @@ class DriverRepository {
   DriverProfileData _profile = _buildDefaultDemoProfile();
   double _walletBalance = 68000;
   List<DriverTransactionModel> _transactions = [];
+  final Map<String, List<Map<String, dynamic>>> _orderChats = {};
   Future<void>? _initialization;
   bool _initialized = false;
 
   final ValueNotifier<int> deliveriesNotifier = ValueNotifier<int>(0);
   final ValueNotifier<int> profileNotifier = ValueNotifier<int>(0);
+  final ValueNotifier<int> chatNotifier = ValueNotifier<int>(0);
 
   String get currentDriverId => _driverId;
 
@@ -42,6 +44,7 @@ class DriverRepository {
     _profile = _buildDefaultDemoProfile();
     _walletBalance = 68000;
     _transactions = [];
+    _orderChats.clear();
     _initialization = null;
     _initialized = false;
   }
@@ -88,6 +91,18 @@ class DriverRepository {
     } else {
       _deliveries = buildInitialMockDeliveries();
       await _persistDeliveries();
+    }
+
+    final savedChats = await database.readJson('driver.order_chats');
+    if (savedChats is Map) {
+      _orderChats.clear();
+      savedChats.forEach((key, value) {
+        if (value is List) {
+          _orderChats[key.toString()] = value
+              .map((entry) => Map<String, dynamic>.from(entry as Map))
+              .toList();
+        }
+      });
     }
 
     await _loadCurrentDriverState();
@@ -251,6 +266,9 @@ class DriverRepository {
     _driverKey('transactions'),
     _transactions.map(ModelCodec.driverTransactionToJson).toList(),
   );
+
+  Future<void> _persistOrderChats() =>
+      LocalDatabase.instance.writeJson('driver.order_chats', _orderChats);
 
   DriverProfileData getDriverProfile() => _profile.copyWith();
 
@@ -502,6 +520,14 @@ class DriverRepository {
     return true;
   }
 
+  List<Map<String, dynamic>> getMessagesForOrderSync(String orderId) =>
+      List<Map<String, dynamic>>.from(_orderChats[orderId] ?? const []);
+
+  Future<List<Map<String, dynamic>>> getMessagesForOrder(String orderId) async {
+    await initialize();
+    return getMessagesForOrderSync(orderId);
+  }
+
   Future<void> sendQuickMessageToCustomer({
     required String orderId,
     required String message,
@@ -510,12 +536,57 @@ class DriverRepository {
     final text = message.trim();
     if (text.isEmpty) return;
     final delivery = getDeliveryByOrderIdSync(orderId);
+    _orderChats.putIfAbsent(orderId, () => []).add({
+      'sender': '${_profile.name} (Kurir)',
+      'message': text,
+      'isCourier': true,
+      'time': 'Baru saja',
+    });
+    await _persistOrderChats();
+    chatNotifier.value++;
     await CustomerRepository().addCourierChatMessage(
       sender: '${_profile.name} (Kurir)',
       message: text,
       targetCustomerId: delivery?.customerId,
       orderId: orderId,
     );
+  }
+
+  Future<void> addCustomerReplyForCourier({
+    required String customerName,
+    required String message,
+    String? customerId,
+    String? orderId,
+  }) async {
+    await initialize();
+    final text = message.trim();
+    if (text.isEmpty) return;
+
+    String? resolvedOrderId = orderId;
+    if (resolvedOrderId == null || resolvedOrderId.isEmpty) {
+      final activeMatches = _deliveries.where(
+        (d) =>
+            d.status != 'Selesai' &&
+            (customerId == null ||
+                customerId.isEmpty ||
+                d.customerId == customerId),
+      );
+      if (activeMatches.isNotEmpty) {
+        resolvedOrderId = activeMatches.first.orderId;
+      } else if (_deliveries.isNotEmpty) {
+        resolvedOrderId = _deliveries.first.orderId;
+      }
+    }
+    if (resolvedOrderId == null || resolvedOrderId.isEmpty) return;
+
+    _orderChats.putIfAbsent(resolvedOrderId, () => []).add({
+      'sender': customerName,
+      'message': text,
+      'isCourier': false,
+      'time': 'Baru saja',
+    });
+    await _persistOrderChats();
+    chatNotifier.value++;
   }
 
   Future<bool> withdrawBalance({

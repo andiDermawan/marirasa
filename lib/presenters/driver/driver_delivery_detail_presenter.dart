@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:ui_marirasa/data/driver_repository.dart';
 import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/presenters/base_presenter.dart';
@@ -75,6 +76,14 @@ class DriverDeliveryDetailPresenter
       await loadDetail();
     }
   }
+
+  ValueListenable<int> get chatListenable => _driverRepo.chatNotifier;
+
+  List<Map<String, dynamic>> getChatMessagesSync() =>
+      _driverRepo.getMessagesForOrderSync(orderId);
+
+  Future<List<Map<String, dynamic>>> loadChatMessages() =>
+      _driverRepo.getMessagesForOrder(orderId);
 
   Future<void> sendMessage(String message) async {
     if (message.trim().isEmpty) return;

@@ -11,6 +11,7 @@ abstract class CustomerOrdersView {
   void showHistoryOrders(List<CustomerOrderModel> orders);
   void onOrderCompletedSuccess(String message);
   void onReorderSuccess(CustomerOrderModel order, StoreModel store);
+  void onReviewSubmitted(String message);
 }
 
 class CustomerOrdersPresenter extends BasePresenter<CustomerOrdersView> {
@@ -70,6 +71,26 @@ class CustomerOrdersPresenter extends BasePresenter<CustomerOrdersView> {
     final store =
         _customerRepo.cartStore ?? await _customerRepo.getDefaultStore();
     if (store != null) view?.onReorderSuccess(order, store);
+  }
+
+  bool hasReviewedOrder(String orderId) =>
+      _customerRepo.hasReviewedOrder(orderId);
+
+  Future<bool> submitReview({
+    required CustomerOrderModel order,
+    required int rating,
+    required String comment,
+  }) async {
+    final ok = await _customerRepo.submitOrderReview(
+      order: order,
+      rating: rating,
+      comment: comment,
+    );
+    if (ok) {
+      await loadOrders(showLoading: false);
+      view?.onReviewSubmitted('Terima kasih atas ulasan dan rating Anda!');
+    }
+    return ok;
   }
 
   CustomerOrderModel? findOrder(String orderId) {

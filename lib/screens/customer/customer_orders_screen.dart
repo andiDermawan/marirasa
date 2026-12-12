@@ -96,6 +96,18 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen>
   }
 
   @override
+  void onReviewSubmitted(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.green,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -361,7 +373,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen>
               height: 1.4,
             ),
           ),
-          if (!isDone) ...[
+          if (!isDone && !isCancelled) ...[
             const SizedBox(height: 4),
             Text(
               order.isPreOrder
@@ -398,6 +410,51 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen>
                 ],
               ),
               const Spacer(),
+              if (isDone && !isCancelled) ...[
+                if (_presenter.hasReviewedOrder(order.orderId))
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF8ED),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Text(
+                      'Sudah Diulas ★',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFFE65100),
+                      ),
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: OutlinedButton(
+                      onPressed: () => _showReviewDialog(order),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: AppColors.primary),
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
+                      child: const Text(
+                        'Beri Ulasan',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
               ElevatedButton.icon(
                 onPressed: () {
                   if (isDone || isCancelled) {
@@ -435,6 +492,79 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen>
         ],
       ),
     );
+  }
+
+  void _showReviewDialog(CustomerOrderModel order) {
+    var selectedRating = 5;
+    final commentCtrl = TextEditingController();
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            title: Text(
+              'Ulas ${order.storeName}',
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(5, (idx) {
+                    final star = idx + 1;
+                    return IconButton(
+                      onPressed: () =>
+                          setDialogState(() => selectedRating = star),
+                      icon: Icon(
+                        star <= selectedRating ? Icons.star : Icons.star_border,
+                        color: const Color(0xFFFFB800),
+                        size: 30,
+                      ),
+                    );
+                  }),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: commentCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    hintText: 'Tulis pengalaman Anda tentang lauk marinasi...',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text(
+                  'Batal',
+                  style: TextStyle(color: AppColors.textGrey),
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  final comment = commentCtrl.text;
+                  Navigator.pop(ctx);
+                  await _presenter.submitReview(
+                    order: order,
+                    rating: selectedRating,
+                    comment: comment,
+                  );
+                },
+                style: ElevatedButton.styleFrom(minimumSize: const Size(0, 40)),
+                child: const Text('Kirim Ulasan'),
+              ),
+            ],
+          );
+        },
+      ),
+    ).whenComplete(commentCtrl.dispose);
   }
 
   void _showTrackingSheet(CustomerOrderModel initialOrder) {

@@ -8,6 +8,7 @@ import 'package:ui_marirasa/data/local_database_backend.dart';
 import 'package:ui_marirasa/data/seller_repository.dart';
 import 'package:ui_marirasa/main.dart';
 import 'package:ui_marirasa/models/customer_models.dart';
+import 'package:ui_marirasa/presenters/seller/update_menu_presenter.dart';
 import 'package:ui_marirasa/screens/auth/driver_login_screen.dart';
 import 'package:ui_marirasa/screens/auth/driver_register_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_delivery_detail_screen.dart';
@@ -542,6 +543,188 @@ void main() {
           ),
           isTrue,
         );
+      },
+    );
+
+    test(
+      'UpdateMenuPresenter preserves isPreOrder and preOrderEta on update',
+      () async {
+        await AuthRepository().loginSeller(
+          email: 'seller@marirasa.id',
+          password: '12345678',
+        );
+        await SellerRepository().activateForCurrentSeller();
+
+        final menus = await SellerRepository().getMenus();
+        final poMenu = menus.firstWhere((m) => m.isPreOrder);
+
+        final presenter = UpdateMenuPresenter();
+        await presenter.updateMenu(
+          initialMenu: poMenu,
+          name: poMenu.name,
+          priceStr: poMenu.price.toInt().toString(),
+          category: poMenu.category,
+          description: 'Updated PO description',
+          imagePath: poMenu.imagePath,
+          isAvailable: false,
+        );
+
+        final updatedMenus = await SellerRepository().getMenus();
+        final updated = updatedMenus.firstWhere((m) => m.id == poMenu.id);
+        expect(updated.isPreOrder, isTrue);
+        expect(updated.preOrderEta, poMenu.preOrderEta);
+        expect(updated.isAvailable, isFalse);
+      },
+    );
+
+    test(
+      'checkout to s2 before seller_lauk logs in preserves stock deduction and MR-908301',
+      () async {
+        await AuthRepository().loginCustomer(
+          email: 'demo@email.com',
+          password: 'password123',
+        );
+        await CustomerRepository().activateForCurrentUser();
+
+        final store2 = (await CustomerRepository().getStoreById('s2'))!;
+        final product2 = (await CustomerRepository().getProductsForStore('s2'))
+            .first;
+        final initialStock = product2.stock;
+
+        final newOrder = await CustomerRepository().createOrder(
+          store: store2,
+          item: product2,
+          quantity: 3,
+          address: 'Jl. A. Yani Km 33',
+          paymentMethod: 'COD',
+        );
+
+        await AuthRepository().loginSeller(
+          email: 'seller.lauk@marirasa.id',
+          password: '12345678',
+        );
+        await SellerRepository().activateForCurrentSeller();
+
+        final laukMenus = await SellerRepository().getMenus();
+        expect(
+          laukMenus.firstWhere((m) => m.id == product2.id).stock,
+          initialStock - 3,
+        );
+
+        final readyOrders = await SellerRepository().getOrdersByStatus(
+          'Siap Diambil',
+        );
+        expect(readyOrders.any((o) => o.orderId == 'MR-908301'), isTrue);
+        final newOrders = await SellerRepository().getOrdersByStatus('Baru');
+        expect(newOrders.any((o) => o.orderId == newOrder.orderId), isTrue);
+      },
+    );
+
+    test(
+      'two-way chat routes customer reply back to driver order thread',
+      () async {
+        await AuthRepository().loginDriver(
+          email: 'driver@marirasa.id',
+          password: '12345678',
+        );
+        await DriverRepository().activateForCurrentDriver();
+
+        await DriverRepository().sendQuickMessageToCustomer(
+          orderId: 'MR-908234',
+          message: 'Saya sudah di depan rumah kak',
+        );
+
+        await AuthRepository().loginCustomer(
+          email: 'demo@email.com',
+          password: 'password123',
+        );
+        await CustomerRepository().activateForCurrentUser();
+
+        await CustomerRepository().addCustomerReply(
+          recipientName: 'Ahmad Kurir (Kurir)',
+          message: 'Baik mas, saya keluar sebentar',
+          isCourier: true,
+        );
+
+        final thread = await DriverRepository().getMessagesForOrder(
+          'MR-908234',
+        );
+        expect(thread.length, 2);
+        expect(thread[0]['isCourier'], isTrue);
+        expect(thread[1]['isCourier'], isFalse);
+        expect(thread[1]['message'], 'Baik mas, saya keluar sebentar');
+      },
+    );
+
+    test(
+      'customer review, store filters/search, and seller payout work end-to-end',
+      () async {
+        await AuthRepository().loginCustomer(
+          email: 'demo@email.com',
+          password: 'password123',
+        );
+        await CustomerRepository().activateForCurrentUser();
+
+        final history = await CustomerRepository().getHistoryOrders();
+        final completedOrder = history.first;
+        final storeBefore = (await CustomerRepository().getStoreById('s2'))!;
+
+        final reviewed = await CustomerRepository().submitOrderReview(
+          order: completedOrder,
+          rating: 5,
+          comment: 'Marinasi mantap dan cepat sampai!',
+        );
+        expect(reviewed, isTrue);
+        expect(
+          CustomerRepository().hasReviewedOrder(completedOrder.orderId),
+          isTrue,
+        );
+
+        final storeAfter = (await CustomerRepository().getStoreById('s2'))!;
+        expect(storeAfter.reviewsCount, storeBefore.reviewsCount + 1);
+
+        final diskonStores = await CustomerRepository().getNearbyStores(
+          filter: 'Diskon',
+        );
+        expect(
+          diskonStores.every(
+            (s) => s.tags.any((t) => t.toLowerCase().contains('diskon')),
+          ),
+          isTrue,
+        );
+
+        final pepesSearch = await CustomerRepository().getNearbyStores(
+          query: 'Pepes patin',
+        );
+        expect(pepesSearch.map((s) => s.id), contains('s4'));
+
+        await AuthRepository().loginSeller(
+          email: 'seller@marirasa.id',
+          password: '12345678',
+        );
+        await SellerRepository().activateForCurrentSeller();
+
+        final balanceBefore = await SellerRepository().getWithdrawableBalance();
+        expect(balanceBefore, greaterThanOrEqualTo(70500));
+
+        expect(
+          await SellerRepository().requestPayout(
+            amount: balanceBefore + 50000,
+            destination: 'BCA (123)',
+          ),
+          isFalse,
+        );
+        expect(
+          await SellerRepository().requestPayout(
+            amount: 20000,
+            destination: 'BCA (123)',
+          ),
+          isTrue,
+        );
+        final balanceAfter = await SellerRepository().getWithdrawableBalance();
+        expect(balanceAfter, balanceBefore - 20000);
+        final payouts = await SellerRepository().getPayoutHistory();
+        expect(payouts.length, 1);
       },
     );
   });

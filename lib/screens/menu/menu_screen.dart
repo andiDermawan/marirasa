@@ -264,7 +264,7 @@ class _MenuCard extends StatelessWidget {
                     color: (menu.isPreOrder
                             ? const Color(0xFFFFF8ED)
                             : const Color(0xFFE8F8E8))
-                        .withOpacity(0.95),
+                        .withValues(alpha: 0.95),
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
                       color: menu.isPreOrder ? const Color(0xFFFFB74D) : AppColors.green,

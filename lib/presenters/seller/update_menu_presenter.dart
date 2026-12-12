@@ -48,6 +48,8 @@ class UpdateMenuPresenter extends BasePresenter<UpdateMenuView> {
         stock: initialMenu.stock,
         isAvailable: isAvailable,
         isFavorite: initialMenu.isFavorite,
+        isPreOrder: initialMenu.isPreOrder,
+        preOrderEta: initialMenu.preOrderEta,
       );
       await _sellerRepo.updateMenu(updated);
       view?.hideLoading();

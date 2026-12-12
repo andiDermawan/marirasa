@@ -21,6 +21,8 @@ class _ReportsScreenState extends State<ReportsScreen> implements ReportsView {
   ];
   String _selectedPeriod = 'Hari Ini';
   SellerSalesReport? _report;
+  double _withdrawableBalance = 0;
+  List<Map<String, dynamic>> _payouts = [];
 
   @override
   void initState() {
@@ -65,12 +67,138 @@ class _ReportsScreenState extends State<ReportsScreen> implements ReportsView {
   }
 
   @override
+  void showPayoutInfo({
+    required double balance,
+    required List<Map<String, dynamic>> payouts,
+  }) {
+    if (mounted) {
+      setState(() {
+        _withdrawableBalance = balance;
+        _payouts = payouts;
+      });
+    }
+  }
+
+  @override
   void showError(String message) {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message), backgroundColor: AppColors.primary),
       );
     }
+  }
+
+  @override
+  void showPayoutSuccess(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), backgroundColor: AppColors.green),
+      );
+    }
+  }
+
+  void _openPayoutSheet() {
+    final destinations = const ['BCA', 'BRI', 'Mandiri', 'DANA'];
+    var selectedBank = destinations.first;
+    final accountCtrl = TextEditingController();
+    final amountCtrl = TextEditingController(
+      text: _withdrawableBalance >= 20000
+          ? '20000'
+          : _withdrawableBalance.toInt().toString(),
+    );
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              16,
+              20,
+              MediaQuery.of(ctx).viewInsets.bottom + 20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Ajukan Pencairan Dana Toko',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Saldo dapat dicairkan: Rp ${_formatPrice(_withdrawableBalance)}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textGrey,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  children: destinations.map((bank) {
+                    return ChoiceChip(
+                      label: Text(bank),
+                      selected: selectedBank == bank,
+                      selectedColor: AppColors.primaryLight.withValues(
+                        alpha: 0.45,
+                      ),
+                      onSelected: (_) =>
+                          setSheetState(() => selectedBank = bank),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: accountCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Nomor Rekening / E-Wallet',
+                    hintText: 'Contoh: 1234567890',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: amountCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Nominal Pencairan (Rp)',
+                  ),
+                ),
+                const SizedBox(height: 18),
+                ElevatedButton(
+                  onPressed: () async {
+                    final amount =
+                        double.tryParse(amountCtrl.text.trim()) ?? 0;
+                    final acct = accountCtrl.text.trim();
+                    final navigator = Navigator.of(ctx);
+                    final ok = await _presenter.requestPayout(
+                      amount: amount,
+                      destination: acct.isEmpty ? '' : '$selectedBank ($acct)',
+                    );
+                    if (ok && ctx.mounted) navigator.pop();
+                  },
+                  child: const Text('Ajukan Pencairan'),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    ).whenComplete(() {
+      accountCtrl.dispose();
+      amountCtrl.dispose();
+    });
   }
 
   @override
@@ -333,6 +461,107 @@ class _ReportsScreenState extends State<ReportsScreen> implements ReportsView {
                         final item = entry.value;
                         return _buildTopMenuItem(index, item);
                       }),
+                  const SizedBox(height: 16),
+
+                  // Saldo Toko & Pencairan Dana
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Saldo Toko Tersedia',
+                                    style: TextStyle(
+                                      color: AppColors.textGrey,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Rp ${_formatPrice(_withdrawableBalance)}',
+                                    style: const TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textDark,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            ElevatedButton(
+                              onPressed: _openPayoutSheet,
+                              style: ElevatedButton.styleFrom(
+                                minimumSize: const Size(0, 40),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                              ),
+                              child: const Text(
+                                'Tarik Dana',
+                                style: TextStyle(fontSize: 13),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_payouts.isNotEmpty) ...[
+                          const Divider(height: 20, color: AppColors.divider),
+                          const Text(
+                            'Riwayat Pencairan Terakhir',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ..._payouts.take(3).map(
+                            (p) => Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    p['destination']?.toString() ?? '-',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textGrey,
+                                    ),
+                                  ),
+                                  Text(
+                                    '-Rp ${_formatPrice((p['amount'] as num?)?.toDouble() ?? 0)}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
