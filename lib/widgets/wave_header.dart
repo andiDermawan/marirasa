@@ -87,11 +87,15 @@ class _TopoPainter extends CustomPainter {
 class TopographicWaveHeader extends StatelessWidget {
   final double height;
   final String imagePath;
+  final BoxFit fit;
+  final Alignment alignment;
 
   const TopographicWaveHeader({
     super.key,
     required this.height,
     this.imagePath = 'assets/images/auth_wave_header.png',
+    this.fit = BoxFit.cover,
+    this.alignment = Alignment.topCenter,
   });
 
   @override
@@ -104,8 +108,8 @@ class TopographicWaveHeader extends StatelessWidget {
         imagePath,
         width: width,
         height: height,
-        fit: BoxFit.cover,
-        alignment: Alignment.topCenter,
+        fit: fit,
+        alignment: alignment,
         filterQuality: FilterQuality.medium,
       ),
     );

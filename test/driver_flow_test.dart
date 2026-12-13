@@ -11,6 +11,7 @@ import 'package:ui_marirasa/models/customer_models.dart';
 import 'package:ui_marirasa/presenters/seller/update_menu_presenter.dart';
 import 'package:ui_marirasa/screens/auth/driver_login_screen.dart';
 import 'package:ui_marirasa/screens/auth/driver_register_screen.dart';
+import 'package:ui_marirasa/screens/auth/login_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_delivery_detail_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_main_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_orders_screen.dart';
@@ -870,6 +871,39 @@ void main() {
         await tester.pumpWidget(const MariRasaApp());
         await tester.pumpAndSettle();
         expect(find.text('MariRasa Kurir'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'LoginScreen fits without scrolling and shows Kurir/Driver link on standard and compact screens',
+      (WidgetTester tester) async {
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        for (final size in [const Size(390, 844), const Size(360, 640)]) {
+          tester.view.devicePixelRatio = 1.0;
+          tester.view.physicalSize = size;
+
+          await tester.pumpWidget(
+            MaterialApp(theme: AppTheme.theme, home: const LoginScreen()),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.byType(SingleChildScrollView), findsNothing);
+          expect(find.text('Masuk sebagai Mitra Toko'), findsOneWidget);
+          expect(find.text('Masuk sebagai Kurir / Driver'), findsOneWidget);
+
+          final driverLinkBottom = tester
+              .getBottomRight(find.text('Masuk sebagai Kurir / Driver'))
+              .dy;
+          expect(driverLinkBottom, lessThanOrEqualTo(size.height));
+        }
+
+        await tester.tap(find.text('Masuk sebagai Kurir / Driver'));
+        await tester.pumpAndSettle();
+        expect(find.byType(DriverLoginScreen), findsOneWidget);
       },
     );
   });

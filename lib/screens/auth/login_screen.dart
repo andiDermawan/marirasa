@@ -67,264 +67,316 @@ class _LoginScreenState extends State<LoginScreen> implements LoginView {
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-
     return Scaffold(
       backgroundColor: Colors.white,
+      resizeToAvoidBottomInset: false,
       body: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Topographic wave header with title overlaid at the bottom-left
-              Stack(
-                children: [
-                  TopographicWaveHeader(
-                    height: screenWidth * (430 / 393),
-                    imagePath: 'assets/images/login_wave.png',
-                  ),
-                  Positioned(
-                    left: 24,
-                    bottom: 12,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Title "Login"
-                        const Text(
-                          'Login',
-                          style: TextStyle(
-                            fontSize: 34,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF262626),
-                            letterSpacing: -0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        // Pink underline
-                        Container(
-                          width: 75,
-                          height: 3.5,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE94B64),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final availableHeight = constraints.maxHeight;
+            final isCompact = availableHeight < 700;
+            final double headerHeight = (availableHeight * (isCompact ? 0.26 : 0.30))
+                .clamp(150.0, 250.0);
 
-              // Form content
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Topographic wave header with title overlaid at the bottom-left
+                Stack(
                   children: [
-                    // Field 1: Email (single line, highlights pink/red when active)
-                    _AuthUnderlineField(
-                      label: 'Email',
-                      controller: _emailCtrl,
-                      prefixIcon: Icons.mail_outline,
-                      hintText: 'demo@email.com',
-                      keyboardType: TextInputType.emailAddress,
+                    TopographicWaveHeader(
+                      height: headerHeight,
+                      imagePath: 'assets/images/register_wave.png',
+                      fit: BoxFit.fill,
                     ),
-                    const SizedBox(height: 22),
-
-                    // Field 2: Password (single line, highlights pink/red when active)
-                    _AuthUnderlineField(
-                      label: 'Password',
-                      controller: _passwordCtrl,
-                      prefixIcon: Icons.lock_outline,
-                      hintText: 'Masukkan Password Anda',
-                      isPassword: true,
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Checkbox Ingat Saya & Lupa Password
-                    Row(
-                      children: [
-                        GestureDetector(
-                          onTap: () => setState(() => _rememberMe = !_rememberMe),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 16,
-                                height: 16,
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  border: Border.all(
-                                    color: const Color(0xFFE94B64),
-                                    width: 1.5,
-                                  ),
-                                  borderRadius: BorderRadius.circular(3),
-                                ),
-                                alignment: Alignment.center,
-                                child: _rememberMe
-                                    ? Container(
-                                        width: 8,
-                                        height: 8,
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFE94B64),
-                                          borderRadius: BorderRadius.circular(1.5),
-                                        ),
-                                      )
-                                    : null,
-                              ),
-                              const SizedBox(width: 8),
-                              const Text(
-                                'Ingat Saya',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF262626),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Spacer(),
-                        GestureDetector(
-                          onTap: () {},
-                          child: const Text(
-                            'Lupa Password?',
+                    Positioned(
+                      left: 24,
+                      bottom: isCompact ? 6 : 10,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Title "Login"
+                          Text(
+                            'Login',
                             style: TextStyle(
-                              color: Color(0xFFE94B64),
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
+                              fontSize: isCompact ? 28 : 32,
+                              fontWeight: FontWeight.w800,
+                              color: const Color(0xFF262626),
+                              letterSpacing: -0.5,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 36),
-
-                    // Login Button
-                    SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: ElevatedButton(
-                        onPressed: _isLoading ? null : _loginCustomer,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFE94B64),
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        child: _isLoading
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  color: Colors.white,
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Text(
-                                'Login',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Belum punya Akun? Daftar
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text(
-                          'Belum punya Akun? ',
-                          style: TextStyle(
-                            color: Color(0xFF888888),
-                            fontSize: 13,
-                          ),
-                        ),
-                        GestureDetector(
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const RegisterScreen(),
-                              ),
-                            );
-                          },
-                          child: const Text(
-                            'Daftar',
-                            style: TextStyle(
-                              color: Color(0xFFE94B64),
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
+                          const SizedBox(height: 4),
+                          // Pink underline
+                          Container(
+                            width: 70,
+                            height: 3.5,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE94B64),
+                              borderRadius: BorderRadius.circular(2),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-
-                    // Portal Mitra Toko (subtle link)
-                    Center(
-                      child: TextButton.icon(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const SellerLoginScreen(),
-                            ),
-                          );
-                        },
-                        icon: const Icon(
-                          Icons.storefront_outlined,
-                          size: 16,
-                          color: Color(0xFF9E9E9E),
-                        ),
-                        label: const Text(
-                          'Masuk sebagai Mitra Toko',
-                          style: TextStyle(
-                            color: Color(0xFF9E9E9E),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ),
-                    // Portal Kurir / Driver (subtle link)
-                    Center(
-                      child: TextButton.icon(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const DriverLoginScreen(),
-                            ),
-                          );
-                        },
-                        icon: const Icon(
-                          Icons.delivery_dining_outlined,
-                          size: 16,
-                          color: Color(0xFF9E9E9E),
-                        ),
-                        label: const Text(
-                          'Masuk sebagai Kurir / Driver',
-                          style: TextStyle(
-                            color: Color(0xFF9E9E9E),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
+
+                // Form content (fits in viewport without scrolling)
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      24,
+                      isCompact ? 10 : 18,
+                      24,
+                      isCompact ? 10 : 16,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Field 1: Email (single line, highlights pink/red when active)
+                        _AuthUnderlineField(
+                          label: 'Email',
+                          controller: _emailCtrl,
+                          prefixIcon: Icons.mail_outline,
+                          hintText: 'demo@email.com',
+                          keyboardType: TextInputType.emailAddress,
+                          isCompact: isCompact,
+                        ),
+                        SizedBox(height: isCompact ? 14 : 18),
+
+                        // Field 2: Password (single line, highlights pink/red when active)
+                        _AuthUnderlineField(
+                          label: 'Password',
+                          controller: _passwordCtrl,
+                          prefixIcon: Icons.lock_outline,
+                          hintText: 'Masukkan Password Anda',
+                          isPassword: true,
+                          isCompact: isCompact,
+                        ),
+                        SizedBox(height: isCompact ? 10 : 14),
+
+                        // Checkbox Ingat Saya & Lupa Password
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: GestureDetector(
+                                  onTap: () => setState(() => _rememberMe = !_rememberMe),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 16,
+                                        height: 16,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          border: Border.all(
+                                            color: const Color(0xFFE94B64),
+                                            width: 1.5,
+                                          ),
+                                          borderRadius: BorderRadius.circular(3),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: _rememberMe
+                                            ? Container(
+                                                width: 8,
+                                                height: 8,
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFFE94B64),
+                                                  borderRadius: BorderRadius.circular(1.5),
+                                                ),
+                                              )
+                                            : null,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      const Text(
+                                        'Ingat Saya',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF262626),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerRight,
+                                child: GestureDetector(
+                                  onTap: () {},
+                                  child: const Text(
+                                    'Lupa Password?',
+                                    style: TextStyle(
+                                      color: Color(0xFFE94B64),
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: isCompact ? 18 : 24),
+
+                        // Login Button
+                        SizedBox(
+                          width: double.infinity,
+                          height: isCompact ? 46 : 50,
+                          child: ElevatedButton(
+                            onPressed: _isLoading ? null : _loginCustomer,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFE94B64),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: _isLoading
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text(
+                                    'Login',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        SizedBox(height: isCompact ? 12 : 16),
+
+                        // Belum punya Akun? Daftar
+                        Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text(
+                                  'Belum punya Akun? ',
+                                  style: TextStyle(
+                                    color: Color(0xFF888888),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                GestureDetector(
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => const RegisterScreen(),
+                                      ),
+                                    );
+                                  },
+                                  child: const Text(
+                                    'Daftar',
+                                    style: TextStyle(
+                                      color: Color(0xFFE94B64),
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        const Spacer(),
+
+                        // Portal Mitra Toko (subtle link)
+                        Center(
+                          child: TextButton.icon(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const SellerLoginScreen(),
+                                ),
+                              );
+                            },
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            icon: const Icon(
+                              Icons.storefront_outlined,
+                              size: 16,
+                              color: Color(0xFF9E9E9E),
+                            ),
+                            label: const Text(
+                              'Masuk sebagai Mitra Toko',
+                              style: TextStyle(
+                                color: Color(0xFF9E9E9E),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        // Portal Kurir / Driver (subtle link)
+                        Center(
+                          child: TextButton.icon(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const DriverLoginScreen(),
+                                ),
+                              );
+                            },
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            icon: const Icon(
+                              Icons.delivery_dining_outlined,
+                              size: 16,
+                              color: Color(0xFF9E9E9E),
+                            ),
+                            label: const Text(
+                              'Masuk sebagai Kurir / Driver',
+                              style: TextStyle(
+                                color: Color(0xFF9E9E9E),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -339,6 +391,7 @@ class _AuthUnderlineField extends StatefulWidget {
   final String hintText;
   final bool isPassword;
   final TextInputType keyboardType;
+  final bool isCompact;
 
   const _AuthUnderlineField({
     required this.label,
@@ -347,6 +400,7 @@ class _AuthUnderlineField extends StatefulWidget {
     required this.hintText,
     this.isPassword = false,
     this.keyboardType = TextInputType.text,
+    this.isCompact = false,
   });
 
   @override
@@ -389,7 +443,7 @@ class _AuthUnderlineFieldState extends State<_AuthUnderlineField> {
             color: Color(0xFF4A4A4A),
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: widget.isCompact ? 6 : 8),
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
