@@ -1172,6 +1172,12 @@ void main() {
         );
         expect(CustomerRepository().getWalletInfo().balance, 125000);
 
+        // Dismiss SnackBar before top up and purchasing
+        ScaffoldMessenger.of(
+          tester.element(find.byType(DeliveryCheckoutScreen)),
+        ).hideCurrentSnackBar();
+        await tester.pumpAndSettle();
+
         // Top up so 148.000 becomes affordable
         await CustomerRepository().topUpWallet(50000);
         await tester.pumpAndSettle();
@@ -1182,6 +1188,7 @@ void main() {
         );
 
         await tester.tap(find.text('Pesan Sekarang'));
+        await tester.pump(const Duration(seconds: 3));
         await tester.pumpAndSettle();
         expect(CustomerRepository().getWalletInfo().balance, 27000);
       },

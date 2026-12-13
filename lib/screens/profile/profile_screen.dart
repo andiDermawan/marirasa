@@ -220,7 +220,6 @@ class _ProfileScreenState extends State<ProfileScreen>
             // Menu list
             Container(
               decoration: BoxDecoration(
-                color: AppColors.white,
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
@@ -230,41 +229,46 @@ class _ProfileScreenState extends State<ProfileScreen>
                   ),
                 ],
               ),
-              child: Column(
-                children: menuItems.asMap().entries.map((entry) {
-                  final index = entry.key;
-                  final item = entry.value;
-                  return Column(
-                    children: [
-                      ListTile(
-                        leading: Icon(
-                          item.icon,
-                          color: AppColors.textDark,
-                          size: 22,
-                        ),
-                        title: Text(
-                          item.title,
-                          style: const TextStyle(
-                            fontSize: 15,
+              child: Material(
+                color: AppColors.white,
+                borderRadius: BorderRadius.circular(16),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: menuItems.asMap().entries.map((entry) {
+                    final index = entry.key;
+                    final item = entry.value;
+                    return Column(
+                      children: [
+                        ListTile(
+                          leading: Icon(
+                            item.icon,
                             color: AppColors.textDark,
+                            size: 22,
+                          ),
+                          title: Text(
+                            item.title,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                          trailing: const Icon(
+                            Icons.chevron_right,
+                            color: AppColors.textGrey,
+                            size: 20,
+                          ),
+                          onTap: item.onTap,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 4,
                           ),
                         ),
-                        trailing: const Icon(
-                          Icons.chevron_right,
-                          color: AppColors.textGrey,
-                          size: 20,
-                        ),
-                        onTap: item.onTap,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 4,
-                        ),
-                      ),
-                      if (index < menuItems.length - 1)
-                        const Divider(height: 1, indent: 54),
-                    ],
-                  );
-                }).toList(),
+                        if (index < menuItems.length - 1)
+                          const Divider(height: 1, indent: 54),
+                      ],
+                    );
+                  }).toList(),
+                ),
               ),
             ),
             const SizedBox(height: 16),
