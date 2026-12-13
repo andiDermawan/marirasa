@@ -680,15 +680,18 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
                     topLeft: Radius.circular(14),
                     topRight: Radius.circular(14),
                   ),
-                  child: AppImage(
-                    pathOrUrl: product.imagePath,
-                    height: 105,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    type: AppImageType.food,
+                  child: Opacity(
+                    opacity: product.isAvailable ? 1.0 : 0.45,
+                    child: AppImage(
+                      pathOrUrl: product.imagePath,
+                      height: 105,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      type: AppImageType.food,
+                    ),
                   ),
                 ),
-                // Pre-Order vs Ready Badge
+                // Status Badge (Tidak Tersedia vs Pre-Order vs Ready)
                 Positioned(
                   top: 6,
                   left: 6,
@@ -698,9 +701,11 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: product.isPreOrder
-                          ? const Color(0xFFFF9900)
-                          : const Color(0xFF00AA5B),
+                      color: !product.isAvailable
+                          ? const Color(0xFF616161)
+                          : (product.isPreOrder
+                                ? const Color(0xFFFF9900)
+                                : const Color(0xFF00AA5B)),
                       borderRadius: BorderRadius.circular(6),
                       boxShadow: [
                         BoxShadow(
@@ -714,17 +719,21 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          product.isPreOrder
-                              ? Icons.schedule
-                              : Icons.check_circle_outline,
+                          !product.isAvailable
+                              ? Icons.block
+                              : (product.isPreOrder
+                                    ? Icons.schedule
+                                    : Icons.check_circle_outline),
                           color: Colors.white,
                           size: 10,
                         ),
                         const SizedBox(width: 3),
                         Text(
-                          product.isPreOrder
-                              ? product.preOrderEta
-                              : 'Ready (${product.stock})',
+                          !product.isAvailable
+                              ? 'Tidak Tersedia'
+                              : (product.isPreOrder
+                                    ? product.preOrderEta
+                                    : 'Ready (${product.stock})'),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 9,
@@ -789,31 +798,37 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
                     width: double.infinity,
                     height: 28,
                     child: OutlinedButton(
-                      onPressed: () {
-                        _presenter.addToCart(product);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              product.isPreOrder
-                                  ? '${product.name} (Pre-Order) ditambahkan'
-                                  : '${product.name} ditambahkan',
-                            ),
-                            duration: const Duration(seconds: 1),
-                            backgroundColor: product.isPreOrder
-                                ? const Color(0xFFFF9900)
-                                : AppColors.primary,
-                          ),
-                        );
-                      },
+                      onPressed: !product.isAvailable
+                          ? null
+                          : () {
+                              if (!_presenter.addToCart(product)) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    product.isPreOrder
+                                        ? '${product.name} (Pre-Order) ditambahkan'
+                                        : '${product.name} ditambahkan',
+                                  ),
+                                  duration: const Duration(seconds: 1),
+                                  backgroundColor: product.isPreOrder
+                                      ? const Color(0xFFFF9900)
+                                      : AppColors.primary,
+                                ),
+                              );
+                            },
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(
-                          color: product.isPreOrder
-                              ? const Color(0xFFFF9900)
-                              : AppColors.primary,
+                          color: !product.isAvailable
+                              ? AppColors.divider
+                              : (product.isPreOrder
+                                    ? const Color(0xFFFF9900)
+                                    : AppColors.primary),
                         ),
-                        backgroundColor: product.isPreOrder
-                            ? const Color(0xFFFFF8ED)
-                            : Colors.transparent,
+                        backgroundColor: !product.isAvailable
+                            ? AppColors.background
+                            : (product.isPreOrder
+                                  ? const Color(0xFFFFF8ED)
+                                  : Colors.transparent),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(18),
                         ),
@@ -822,7 +837,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          if (product.isPreOrder) ...[
+                          if (product.isAvailable && product.isPreOrder) ...[
                             const Icon(
                               Icons.schedule,
                               size: 12,
@@ -831,11 +846,15 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
                             const SizedBox(width: 4),
                           ],
                           Text(
-                            product.isPreOrder ? 'Pre-Order' : 'Order',
+                            !product.isAvailable
+                                ? 'Tidak Tersedia'
+                                : (product.isPreOrder ? 'Pre-Order' : 'Order'),
                             style: TextStyle(
-                              color: product.isPreOrder
-                                  ? const Color(0xFFFF9900)
-                                  : AppColors.primary,
+                              color: !product.isAvailable
+                                  ? AppColors.textGrey
+                                  : (product.isPreOrder
+                                        ? const Color(0xFFFF9900)
+                                        : AppColors.primary),
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
@@ -915,25 +934,33 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: product.isPreOrder
-                          ? const Color(0xFFFFF8ED)
-                          : const Color(0xFFE8F5E9),
+                      color: !product.isAvailable
+                          ? const Color(0xFFFFEBEE)
+                          : (product.isPreOrder
+                                ? const Color(0xFFFFF8ED)
+                                : const Color(0xFFE8F5E9)),
                       borderRadius: BorderRadius.circular(4),
                       border: Border.all(
-                        color: product.isPreOrder
-                            ? const Color(0xFFFF9900)
-                            : const Color(0xFF00AA5B),
+                        color: !product.isAvailable
+                            ? AppColors.primary
+                            : (product.isPreOrder
+                                  ? const Color(0xFFFF9900)
+                                  : const Color(0xFF00AA5B)),
                         width: 0.8,
                       ),
                     ),
                     child: Text(
-                      product.isPreOrder
-                          ? '⏳ Stok Habis • Pre-Order (${product.preOrderEta})'
-                          : '✓ Ready Stok (${product.stock} box)',
+                      !product.isAvailable
+                          ? '✕ Tidak Tersedia'
+                          : (product.isPreOrder
+                                ? '⏳ Stok Habis • Pre-Order (${product.preOrderEta})'
+                                : '✓ Ready Stok (${product.stock} box)'),
                       style: TextStyle(
-                        color: product.isPreOrder
-                            ? const Color(0xFFD97706)
-                            : const Color(0xFF2E7D32),
+                        color: !product.isAvailable
+                            ? AppColors.primary
+                            : (product.isPreOrder
+                                  ? const Color(0xFFD97706)
+                                  : const Color(0xFF2E7D32)),
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
                       ),
@@ -966,31 +993,37 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
                   SizedBox(
                     height: 32,
                     child: OutlinedButton(
-                      onPressed: () {
-                        _presenter.addToCart(product);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              product.isPreOrder
-                                  ? '${product.name} (Pre-Order) ditambahkan'
-                                  : '${product.name} ditambahkan',
-                            ),
-                            duration: const Duration(seconds: 1),
-                            backgroundColor: product.isPreOrder
-                                ? const Color(0xFFFF9900)
-                                : AppColors.primary,
-                          ),
-                        );
-                      },
+                      onPressed: !product.isAvailable
+                          ? null
+                          : () {
+                              if (!_presenter.addToCart(product)) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    product.isPreOrder
+                                        ? '${product.name} (Pre-Order) ditambahkan'
+                                        : '${product.name} ditambahkan',
+                                  ),
+                                  duration: const Duration(seconds: 1),
+                                  backgroundColor: product.isPreOrder
+                                      ? const Color(0xFFFF9900)
+                                      : AppColors.primary,
+                                ),
+                              );
+                            },
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(
-                          color: product.isPreOrder
-                              ? const Color(0xFFFF9900)
-                              : AppColors.primary,
+                          color: !product.isAvailable
+                              ? AppColors.divider
+                              : (product.isPreOrder
+                                    ? const Color(0xFFFF9900)
+                                    : AppColors.primary),
                         ),
-                        backgroundColor: product.isPreOrder
-                            ? const Color(0xFFFFF8ED)
-                            : Colors.transparent,
+                        backgroundColor: !product.isAvailable
+                            ? AppColors.background
+                            : (product.isPreOrder
+                                  ? const Color(0xFFFFF8ED)
+                                  : Colors.transparent),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(18),
                         ),
@@ -999,7 +1032,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (product.isPreOrder) ...[
+                          if (product.isAvailable && product.isPreOrder) ...[
                             const Icon(
                               Icons.schedule,
                               size: 12,
@@ -1008,11 +1041,15 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
                             const SizedBox(width: 4),
                           ],
                           Text(
-                            product.isPreOrder ? 'Pre-Order' : 'Order',
+                            !product.isAvailable
+                                ? 'Tidak Tersedia'
+                                : (product.isPreOrder ? 'Pre-Order' : 'Order'),
                             style: TextStyle(
-                              color: product.isPreOrder
-                                  ? const Color(0xFFFF9900)
-                                  : AppColors.primary,
+                              color: !product.isAvailable
+                                  ? AppColors.textGrey
+                                  : (product.isPreOrder
+                                        ? const Color(0xFFFF9900)
+                                        : AppColors.primary),
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
@@ -1027,12 +1064,15 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
             const SizedBox(width: 12),
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: AppImage(
-                pathOrUrl: product.imagePath,
-                width: 90,
-                height: 90,
-                fit: BoxFit.cover,
-                type: AppImageType.food,
+              child: Opacity(
+                opacity: product.isAvailable ? 1.0 : 0.45,
+                child: AppImage(
+                  pathOrUrl: product.imagePath,
+                  width: 90,
+                  height: 90,
+                  fit: BoxFit.cover,
+                  type: AppImageType.food,
+                ),
               ),
             ),
           ],

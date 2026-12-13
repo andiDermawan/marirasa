@@ -69,8 +69,10 @@ class ProductItemModel {
     this.notes = '',
   });
 
-  bool get isReady => !isPreOrder && stock > 0;
-  String get stockBadgeText => isPreOrder ? 'Pre-Order' : 'Ready ($stock)';
+  bool get isReady => isAvailable && !isPreOrder && stock > 0;
+  String get stockBadgeText => !isAvailable
+      ? 'Tidak Tersedia'
+      : (isPreOrder ? 'Pre-Order' : 'Ready ($stock)');
 
   ProductItemModel copyWith({
     int? stock,
@@ -163,7 +165,7 @@ final List<StoreModel> mockStores = [
     startingPrice: '15rb',
     distanceKm: 3.2,
     deliveryTimeMinutes: 10,
-    imagePath: 'assets/images/ayam_ketumbar.png',
+    imagePath: 'assets/images/ayam_bawang_putih.png',
     tags: ['Diskon ekstra'],
   ),
   StoreModel(
@@ -246,7 +248,7 @@ final List<ProductItemModel> mockCustomerProducts = [
     name: 'Ayam bawang putih 1 box',
     subtitle: 'Ayam marinasi bawang putih harum',
     price: 35000,
-    imagePath: 'assets/images/Bakmi Olio With Sambal Matah.png',
+    imagePath: 'assets/images/ayam_bawang_putih.png',
     isPreOrder: false,
     stock: 15,
   ),
@@ -258,7 +260,7 @@ final List<ProductItemModel> mockCustomerProducts = [
     price: 35000,
     originalPrice: 40000,
     discountTag: 'Diskon ekstra',
-    imagePath: 'assets/images/img-placeholder 1.png',
+    imagePath: 'assets/images/ayam_terasi_daun_jeruk.png',
     isPreOrder: true,
     stock: 0,
     preOrderEta: 'PO 1 Hari',
@@ -269,7 +271,7 @@ final List<ProductItemModel> mockCustomerProducts = [
     name: 'Pepes patin 1 box',
     subtitle: 'Pepesan ikan patin sedap gurih',
     price: 35000,
-    imagePath: 'assets/images/img-placeholder 1-1.png',
+    imagePath: 'assets/images/pepes_patin.png',
     isPreOrder: false,
     stock: 6,
   ),
@@ -439,7 +441,7 @@ final List<CustomerOrderModel> mockActiveOrders = [
     totalPrice: 70000,
     status: 'Menunggu Kurir',
     orderTime: 'Hari Ini, 12:42 • Pengantaran',
-    storeImagePath: 'assets/images/ayam_ketumbar.png',
+    storeImagePath: 'assets/images/ayam_bawang_putih.png',
     estimatedMinutes: 14,
     isPreOrder: false,
     store: mockStores[1],
@@ -520,7 +522,7 @@ final List<CustomerOrderModel> mockHistoryOrders = [
     totalPrice: 90000,
     status: 'SELESAI',
     orderTime: '20 Okt, 11:20 • Pengantaran',
-    storeImagePath: 'assets/images/ayam_ketumbar.png',
+    storeImagePath: 'assets/images/tongkol_bumbu.png',
     isCompleted: true,
     store: mockStores[1],
     orderItems: [

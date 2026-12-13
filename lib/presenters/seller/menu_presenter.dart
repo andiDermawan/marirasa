@@ -59,5 +59,10 @@ class MenuPresenter extends BasePresenter<MenuView> {
     await _sellerRepo.toggleMenuAvailability(id);
     await filterMenus();
   }
+
+  Future<void> toggleFavorite(String id) async {
+    await _sellerRepo.toggleMenuFavorite(id);
+    await filterMenus();
+  }
 }
 

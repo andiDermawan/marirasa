@@ -405,18 +405,24 @@ class _AddMenuScreenState extends State<AddMenuScreen> implements AddMenuView {
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
+                        children: [
                           Text(
-                            'Menu Tersedia',
+                            _isAvailable
+                                ? 'Menu Tersedia'
+                                : 'Menu Tidak Tersedia',
                             style: TextStyle(
                               fontWeight: FontWeight.w600,
                               fontSize: 14,
-                              color: AppColors.textDark,
+                              color: _isAvailable
+                                  ? AppColors.textDark
+                                  : AppColors.primary,
                             ),
                           ),
                           Text(
-                            'Tampilkan menu ini ke pelanggan',
-                            style: TextStyle(
+                            _isAvailable
+                                ? 'Tampilkan menu ini ke pelanggan'
+                                : 'Menu ditandai tidak tersedia bagi pelanggan',
+                            style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.textGrey,
                             ),

@@ -352,27 +352,53 @@ class _UpdateMenuScreenState extends State<UpdateMenuScreen>
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: AppColors.background,
+                      color: _isAvailable
+                          ? AppColors.background
+                          : AppColors.primaryLight.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(12),
+                      border: _isAvailable
+                          ? null
+                          : Border.all(
+                              color: AppColors.primaryLight.withValues(
+                                alpha: 0.6,
+                              ),
+                            ),
                     ),
                     child: Row(
                       children: [
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
-                              Text(
+                            children: [
+                              const Text(
                                 'Status Ketersediaan',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 14,
+                                  color: AppColors.textDark,
                                 ),
                               ),
+                              const SizedBox(height: 2),
                               Text(
-                                'Menu Tersedia',
+                                _isAvailable
+                                    ? 'Menu Tersedia'
+                                    : 'Menu Tidak Tersedia',
                                 style: TextStyle(
+                                  color: _isAvailable
+                                      ? AppColors.green
+                                      : AppColors.primary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _isAvailable
+                                    ? 'Pelanggan dapat memesan menu ini'
+                                    : 'Menu ditandai tidak tersedia dan tidak dapat dipesan pelanggan',
+                                style: const TextStyle(
                                   color: AppColors.textGrey,
-                                  fontSize: 12,
+                                  fontSize: 11,
                                 ),
                               ),
                             ],

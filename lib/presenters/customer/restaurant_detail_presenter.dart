@@ -32,9 +32,19 @@ class RestaurantDetailPresenter extends BasePresenter<RestaurantDetailView> {
     _syncCartWithRepo();
   }
 
-  void addToCart(ProductItemModel item, {int quantity = 1, String notes = ''}) {
-    _customerRepo.addToCart(store, item, quantity: quantity, notes: notes);
+  bool addToCart(
+    ProductItemModel item, {
+    int quantity = 1,
+    String notes = '',
+  }) {
+    final added = _customerRepo.addToCart(
+      store,
+      item,
+      quantity: quantity,
+      notes: notes,
+    );
     _syncCartWithRepo();
+    return added;
   }
 
   void _syncCartWithRepo() {

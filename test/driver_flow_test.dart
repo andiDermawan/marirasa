@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ui_marirasa/data/auth_repository.dart';
@@ -5,20 +7,26 @@ import 'package:ui_marirasa/data/customer_repository.dart';
 import 'package:ui_marirasa/data/driver_repository.dart';
 import 'package:ui_marirasa/data/local_database.dart';
 import 'package:ui_marirasa/data/local_database_backend.dart';
+import 'package:ui_marirasa/data/model_codec.dart';
 import 'package:ui_marirasa/data/seller_repository.dart';
 import 'package:ui_marirasa/main.dart';
 import 'package:ui_marirasa/models/customer_models.dart';
+import 'package:ui_marirasa/models/models.dart';
 import 'package:ui_marirasa/presenters/seller/update_menu_presenter.dart';
 import 'package:ui_marirasa/screens/auth/driver_login_screen.dart';
 import 'package:ui_marirasa/screens/auth/login_screen.dart';
 import 'package:ui_marirasa/screens/auth/register_screen.dart';
 import 'package:ui_marirasa/screens/customer/customer_profile_screen.dart';
 import 'package:ui_marirasa/screens/customer/delivery_checkout_screen.dart';
+import 'package:ui_marirasa/screens/customer/item_detail_screen.dart';
+import 'package:ui_marirasa/screens/customer/restaurant_detail_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_chat_room_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_chat_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_delivery_detail_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_main_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_orders_screen.dart';
+import 'package:ui_marirasa/screens/menu/menu_screen.dart';
+import 'package:ui_marirasa/screens/menu/update_menu_screen.dart';
 import 'package:ui_marirasa/screens/profile/profile_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/utils/formatters.dart';
@@ -1339,6 +1347,215 @@ void main() {
           ),
           isTrue,
         );
+      },
+    );
+
+    test(
+      'food menu assets exist on disk and ModelCodec migrates legacy placeholder paths',
+      () {
+        final pathsToVerify = <String>[
+          ...mockCustomerProducts.map((p) => p.imagePath),
+          ...mockMenus.map((m) => m.imagePath),
+          ...mockStores.map((s) => s.imagePath),
+          ...mockActiveOrders.map((o) => o.storeImagePath),
+          ...mockHistoryOrders.map((o) => o.storeImagePath),
+        ];
+
+        for (final path in pathsToVerify) {
+          expect(path.contains('img-placeholder'), isFalse, reason: path);
+          expect(path.contains('Bakmi Olio'), isFalse, reason: path);
+          expect(
+            File(path).existsSync(),
+            isTrue,
+            reason: 'Missing asset file: $path',
+          );
+        }
+
+        final p5 = ModelCodec.productFromJson({
+          'id': 'p5',
+          'storeId': 's2',
+          'name': 'Ayam bawang putih 1 box',
+          'subtitle': 'Ayam marinasi bawang putih harum',
+          'price': 35000,
+          'imagePath': 'assets/images/Bakmi Olio With Sambal Matah.png',
+        });
+        expect(p5.imagePath, 'assets/images/ayam_bawang_putih.png');
+
+        final m6 = ModelCodec.menuFromJson({
+          'id': 'p6',
+          'name': 'Ayam terasi daun jeruk 1 box',
+          'price': 35000,
+          'category': 'Makanan Utama',
+          'description': 'Ayam marinasi terasi daun jeruk',
+          'imagePath': 'assets/images/img-placeholder 1.png',
+          'stock': 0,
+        });
+        expect(m6.imagePath, 'assets/images/ayam_terasi_daun_jeruk.png');
+
+        final order = ModelCodec.customerOrderFromJson({
+          'orderId': 'ORD-LEGACY',
+          'storeName': 'Mamang Ikan BJB',
+          'items': '1x Pepes patin 1 box',
+          'totalPrice': 35000,
+          'status': 'Baru',
+          'orderTime': 'Hari Ini',
+          'storeImagePath': 'assets/images/img-placeholder 1-1.png',
+        });
+        expect(order.storeImagePath, 'assets/images/pepes_patin.png');
+      },
+    );
+
+    testWidgets(
+      'UpdateMenuScreen updates availability to Tidak Tersedia and syncs MenuScreen & Customer catalog',
+      (WidgetTester tester) async {
+        await AuthRepository().loginSeller(
+          email: 'seller@marirasa.id',
+          password: '12345678',
+        );
+        await SellerRepository().activateForCurrentSeller();
+        final initialMenus = await SellerRepository().getMenus();
+        final menu = initialMenus.firstWhere((m) => m.id == '1');
+        expect(menu.isAvailable, isTrue);
+
+        // Start from MenuScreen and navigate into UpdateMenuScreen so Navigator.pop returns cleanly
+        await tester.pumpWidget(
+          MaterialApp(theme: AppTheme.theme, home: const MenuScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Update menu').first);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(UpdateMenuScreen), findsOneWidget);
+        expect(find.text('Menu Tersedia'), findsOneWidget);
+
+        final switchFinder = find.byType(Switch);
+        await tester.ensureVisible(switchFinder);
+        await tester.tap(switchFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Menu Tidak Tersedia'), findsOneWidget);
+
+        final saveFinder = find.widgetWithText(
+          ElevatedButton,
+          'Simpan Perubahan',
+        );
+        await tester.ensureVisible(saveFinder);
+        await tester.tap(saveFinder);
+        await tester.pumpAndSettle();
+
+        // Back on MenuScreen: verify UI shows Tidak Tersedia & Nonaktif
+        expect(find.byType(MenuScreen), findsOneWidget);
+        expect(find.text('Tidak Tersedia'), findsOneWidget);
+        expect(find.text('Nonaktif'), findsOneWidget);
+
+        final updatedSellerMenus = await SellerRepository().getMenus();
+        final updatedMenu = updatedSellerMenus.firstWhere((m) => m.id == '1');
+        expect(updatedMenu.isAvailable, isFalse);
+
+        final customerProducts = await CustomerRepository().getProductsForStore(
+          's1',
+        );
+        final customerProduct = customerProducts.firstWhere(
+          (p) => p.id == 'p1',
+        );
+        expect(customerProduct.isAvailable, isFalse);
+
+        // Heart icon toggles isFavorite without changing isAvailable
+        final prevFav = updatedMenu.isFavorite;
+        await tester.tap(find.byIcon(Icons.favorite_border).first);
+        await tester.pumpAndSettle();
+
+        final afterFavMenus = await SellerRepository().getMenus();
+        final afterFav = afterFavMenus.firstWhere((m) => m.id == '1');
+        expect(afterFav.isFavorite, !prevFav);
+        expect(afterFav.isAvailable, isFalse);
+      },
+    );
+
+    testWidgets(
+      'unavailable menu clears cart item, blocks addToCart & suggestions, and disables customer order UI',
+      (WidgetTester tester) async {
+        await AuthRepository().loginCustomer(
+          email: 'demo@email.com',
+          password: 'password123',
+        );
+        await CustomerRepository().activateForCurrentUser();
+
+        final store = (await CustomerRepository().getStoreById('s1'))!;
+        final product = (await CustomerRepository().getProductsForStore('s1'))
+            .firstWhere((p) => p.id == 'p1');
+        expect(CustomerRepository().addToCart(store, product), isTrue);
+        expect(CustomerRepository().cartCount, 1);
+
+        // Seller marks the menu unavailable via updateMenu
+        await AuthRepository().loginSeller(
+          email: 'seller@marirasa.id',
+          password: '12345678',
+        );
+        await SellerRepository().activateForCurrentSeller();
+        final sellerMenu = (await SellerRepository().getMenus()).firstWhere(
+          (m) => m.id == '1',
+        );
+        await SellerRepository().updateMenu(
+          sellerMenu.copyWith(isAvailable: false),
+        );
+
+        // Cart is cleared, new addToCart fails, suggested products exclude unavailable item
+        expect(CustomerRepository().cartCount, 0);
+        final updatedProduct =
+            (await CustomerRepository().getProductsForStore('s1')).firstWhere(
+              (p) => p.id == 'p1',
+            );
+        expect(updatedProduct.isAvailable, isFalse);
+        expect(updatedProduct.stockBadgeText, 'Tidak Tersedia');
+        expect(CustomerRepository().addToCart(store, updatedProduct), isFalse);
+
+        final suggested = await CustomerRepository().getSuggestedProducts(
+          storeId: 's1',
+          limit: 10,
+        );
+        expect(suggested.any((p) => p.id == 'p1'), isFalse);
+
+        // RestaurantDetailScreen shows Tidak Tersedia & disabled CTA after scrolling to product card
+        await tester.pumpWidget(
+          MaterialApp(
+            key: const ValueKey('restaurant_detail_unavailable'),
+            theme: AppTheme.theme,
+            home: RestaurantDetailScreen(store: store),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
+          find.widgetWithText(OutlinedButton, 'Tidak Tersedia'),
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Tidak Tersedia'), findsWidgets);
+        final disabledOrderBtn = tester.widget<OutlinedButton>(
+          find.widgetWithText(OutlinedButton, 'Tidak Tersedia').first,
+        );
+        expect(disabledOrderBtn.onPressed, isNull);
+
+        // ItemDetailScreen shows Status: Menu Tidak Tersedia & disabled CTA
+        await tester.pumpWidget(
+          MaterialApp(
+            key: const ValueKey('item_detail_unavailable'),
+            theme: AppTheme.theme,
+            home: ItemDetailScreen(product: updatedProduct, store: store),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Status: Menu Tidak Tersedia'), findsOneWidget);
+        expect(find.text('Menu Tidak Tersedia'), findsOneWidget);
+        final detailBtn = tester.widget<ElevatedButton>(
+          find.widgetWithText(ElevatedButton, 'Menu Tidak Tersedia'),
+        );
+        expect(detailBtn.onPressed, isNull);
       },
     );
   });

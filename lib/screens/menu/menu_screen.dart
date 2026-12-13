@@ -191,7 +191,7 @@ class _MenuScreenState extends State<MenuScreen> implements MenuView {
                           return _MenuCard(
                             menu: menu,
                             onFavTap: () {
-                              _presenter.toggleAvailability(menu.id);
+                              _presenter.toggleFavorite(menu.id);
                             },
                             onUpdateTap: () async {
                               await Navigator.push(
@@ -248,12 +248,15 @@ class _MenuCard extends StatelessWidget {
                   topLeft: Radius.circular(14),
                   topRight: Radius.circular(14),
                 ),
-                child: AppImage(
-                  pathOrUrl: menu.imagePath,
-                  height: 120,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  type: AppImageType.food,
+                child: Opacity(
+                  opacity: menu.isAvailable ? 1.0 : 0.45,
+                  child: AppImage(
+                    pathOrUrl: menu.imagePath,
+                    height: 120,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    type: AppImageType.food,
+                  ),
                 ),
               ),
               Positioned(
@@ -262,13 +265,19 @@ class _MenuCard extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                   decoration: BoxDecoration(
-                    color: (menu.isPreOrder
-                            ? const Color(0xFFFFF8ED)
-                            : const Color(0xFFE8F8E8))
+                    color: (!menu.isAvailable
+                            ? const Color(0xFFFFEBEE)
+                            : (menu.isPreOrder
+                                  ? const Color(0xFFFFF8ED)
+                                  : const Color(0xFFE8F8E8)))
                         .withValues(alpha: 0.95),
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
-                      color: menu.isPreOrder ? const Color(0xFFFFB74D) : AppColors.green,
+                      color: !menu.isAvailable
+                          ? AppColors.primary
+                          : (menu.isPreOrder
+                                ? const Color(0xFFFFB74D)
+                                : AppColors.green),
                       width: 0.8,
                     ),
                   ),
@@ -276,17 +285,33 @@ class _MenuCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        menu.isPreOrder ? Icons.schedule : Icons.check_circle_outline,
+                        !menu.isAvailable
+                            ? Icons.block
+                            : (menu.isPreOrder
+                                  ? Icons.schedule
+                                  : Icons.check_circle_outline),
                         size: 10,
-                        color: menu.isPreOrder ? const Color(0xFFE65100) : AppColors.green,
+                        color: !menu.isAvailable
+                            ? AppColors.primary
+                            : (menu.isPreOrder
+                                  ? const Color(0xFFE65100)
+                                  : AppColors.green),
                       ),
                       const SizedBox(width: 3),
                       Text(
-                        menu.isPreOrder ? 'PO (${menu.preOrderEta})' : 'Ready (${menu.stock})',
+                        !menu.isAvailable
+                            ? 'Tidak Tersedia'
+                            : (menu.isPreOrder
+                                  ? 'PO (${menu.preOrderEta})'
+                                  : 'Ready (${menu.stock})'),
                         style: TextStyle(
                           fontSize: 9,
                           fontWeight: FontWeight.w700,
-                          color: menu.isPreOrder ? const Color(0xFFE65100) : AppColors.green,
+                          color: !menu.isAvailable
+                              ? AppColors.primary
+                              : (menu.isPreOrder
+                                    ? const Color(0xFFE65100)
+                                    : AppColors.green),
                         ),
                       ),
                     ],
@@ -343,12 +368,25 @@ class _MenuCard extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    Text(
-                      menu.isPreOrder ? 'Habis (PO)' : 'Stok: ${menu.stock}',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: menu.isPreOrder ? const Color(0xFFE65100) : AppColors.green,
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        !menu.isAvailable
+                            ? 'Nonaktif'
+                            : (menu.isPreOrder
+                                  ? 'Habis (PO)'
+                                  : 'Stok: ${menu.stock}'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: !menu.isAvailable
+                              ? AppColors.primary
+                              : (menu.isPreOrder
+                                    ? const Color(0xFFE65100)
+                                    : AppColors.green),
+                        ),
                       ),
                     ),
                   ],

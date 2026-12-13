@@ -79,6 +79,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
 
   @override
   Widget build(BuildContext context) {
+    final isAvailable = widget.product.isAvailable;
     return Scaffold(
       backgroundColor: AppColors.white,
       body: Stack(
@@ -90,13 +91,46 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
                 // Large Food Image with Close Button
                 Stack(
                   children: [
-                    AppImage(
-                      pathOrUrl: widget.product.imagePath,
-                      height: 320,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                      type: AppImageType.food,
+                    Opacity(
+                      opacity: isAvailable ? 1.0 : 0.45,
+                      child: AppImage(
+                        pathOrUrl: widget.product.imagePath,
+                        height: 320,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        type: AppImageType.food,
+                      ),
                     ),
+                    if (!isAvailable)
+                      Positioned(
+                        left: 16,
+                        bottom: 16,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.block, color: Colors.white, size: 14),
+                              SizedBox(width: 6),
+                              Text(
+                                'Tidak Tersedia',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     SafeArea(
                       child: Padding(
                         padding: const EdgeInsets.all(16),
@@ -206,31 +240,39 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
                         ],
                       ),
 
-                      // Status Info Card (Ready vs Pre-Order)
+                      // Status Info Card (Tidak Tersedia vs Ready vs Pre-Order)
                       Container(
                         margin: const EdgeInsets.only(top: 16),
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: widget.product.isPreOrder
-                              ? const Color(0xFFFFF8ED)
-                              : const Color(0xFFE8F8EE),
+                          color: !isAvailable
+                              ? const Color(0xFFFFEBEE)
+                              : (widget.product.isPreOrder
+                                    ? const Color(0xFFFFF8ED)
+                                    : const Color(0xFFE8F8EE)),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: widget.product.isPreOrder
-                                ? const Color(0xFFFFCC80)
-                                : const Color(0xFFA5D6A7),
+                            color: !isAvailable
+                                ? AppColors.primaryLight
+                                : (widget.product.isPreOrder
+                                      ? const Color(0xFFFFCC80)
+                                      : const Color(0xFFA5D6A7)),
                           ),
                         ),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Icon(
-                              widget.product.isPreOrder
-                                  ? Icons.schedule
-                                  : Icons.check_circle_outline,
-                              color: widget.product.isPreOrder
-                                  ? const Color(0xFFE65100)
-                                  : const Color(0xFF2E7D32),
+                              !isAvailable
+                                  ? Icons.block
+                                  : (widget.product.isPreOrder
+                                        ? Icons.schedule
+                                        : Icons.check_circle_outline),
+                              color: !isAvailable
+                                  ? AppColors.primary
+                                  : (widget.product.isPreOrder
+                                        ? const Color(0xFFE65100)
+                                        : const Color(0xFF2E7D32)),
                               size: 20,
                             ),
                             const SizedBox(width: 10),
@@ -239,27 +281,35 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    widget.product.isPreOrder
-                                        ? 'Status: Pre-Order (Stok Habis)'
-                                        : 'Status: Ready Stok (Tersedia ${widget.product.stock} box)',
+                                    !isAvailable
+                                        ? 'Status: Menu Tidak Tersedia'
+                                        : (widget.product.isPreOrder
+                                              ? 'Status: Pre-Order (Stok Habis)'
+                                              : 'Status: Ready Stok (Tersedia ${widget.product.stock} box)'),
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 13,
-                                      color: widget.product.isPreOrder
-                                          ? const Color(0xFFE65100)
-                                          : const Color(0xFF2E7D32),
+                                      color: !isAvailable
+                                          ? AppColors.primary
+                                          : (widget.product.isPreOrder
+                                                ? const Color(0xFFE65100)
+                                                : const Color(0xFF2E7D32)),
                                     ),
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    widget.product.isPreOrder
-                                        ? 'Stok harian habis. Anda tetap bisa memesan via Pre-Order. Estimasi marinasi & kirim: ${widget.product.preOrderEta}.'
-                                        : 'Marinasi segar tersedia di etalase, bisa langsung diproses & diantar hari ini.',
+                                    !isAvailable
+                                        ? 'Menu ini sedang tidak tersedia dari mitra dan belum dapat dipesan.'
+                                        : (widget.product.isPreOrder
+                                              ? 'Stok harian habis. Anda tetap bisa memesan via Pre-Order. Estimasi marinasi & kirim: ${widget.product.preOrderEta}.'
+                                              : 'Marinasi segar tersedia di etalase, bisa langsung diproses & diantar hari ini.'),
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: widget.product.isPreOrder
-                                          ? const Color(0xFF8D6E63)
-                                          : const Color(0xFF388E3C),
+                                      color: !isAvailable
+                                          ? AppColors.textDark
+                                          : (widget.product.isPreOrder
+                                                ? const Color(0xFF8D6E63)
+                                                : const Color(0xFF388E3C)),
                                       height: 1.35,
                                     ),
                                   ),
@@ -348,26 +398,35 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
                         children: [
                           IconButton(
                             icon: const Icon(Icons.remove, size: 18),
-                            onPressed: () {
-                              _presenter.decreaseQuantity();
-                            },
+                            onPressed: isAvailable
+                                ? () {
+                                    _presenter.decreaseQuantity();
+                                  }
+                                : null,
                           ),
                           Text(
                             '$_quantity',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
+                              color: isAvailable
+                                  ? AppColors.textDark
+                                  : AppColors.textLight,
                             ),
                           ),
                           IconButton(
                             icon: Icon(
                               Icons.add,
                               size: 18,
-                              color: widget.product.isPreOrder
-                                  ? const Color(0xFFFF9900)
-                                  : AppColors.primary,
+                              color: !isAvailable
+                                  ? AppColors.textLight
+                                  : (widget.product.isPreOrder
+                                        ? const Color(0xFFFF9900)
+                                        : AppColors.primary),
                             ),
-                            onPressed: _presenter.increaseQuantity,
+                            onPressed: isAvailable
+                                ? _presenter.increaseQuantity
+                                : null,
                           ),
                         ],
                       ),
@@ -376,12 +435,16 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
                     // Add to cart / Pre-Order button
                     Expanded(
                       child: ElevatedButton(
-                        onPressed: () =>
-                            _presenter.addToCart(_notesController.text),
+                        onPressed: isAvailable
+                            ? () => _presenter.addToCart(_notesController.text)
+                            : null,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: widget.product.isPreOrder
-                              ? const Color(0xFFFF9900)
-                              : AppColors.primary,
+                          backgroundColor: !isAvailable
+                              ? AppColors.divider
+                              : (widget.product.isPreOrder
+                                    ? const Color(0xFFFF9900)
+                                    : AppColors.primary),
+                          disabledBackgroundColor: AppColors.divider,
                           minimumSize: const Size(0, 50),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(25),
@@ -390,7 +453,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            if (widget.product.isPreOrder) ...[
+                            if (isAvailable && widget.product.isPreOrder) ...[
                               const Icon(
                                 Icons.schedule,
                                 color: Colors.white,
@@ -399,13 +462,17 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
                               const SizedBox(width: 8),
                             ],
                             Text(
-                              widget.product.isPreOrder
-                                  ? 'Pesan Pre-Order'
-                                  : 'Tambah ke keranjang',
-                              style: const TextStyle(
+                              !isAvailable
+                                  ? 'Menu Tidak Tersedia'
+                                  : (widget.product.isPreOrder
+                                        ? 'Pesan Pre-Order'
+                                        : 'Tambah ke keranjang'),
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
-                                color: Colors.white,
+                                color: isAvailable
+                                    ? Colors.white
+                                    : AppColors.textGrey,
                               ),
                             ),
                           ],

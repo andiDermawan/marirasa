@@ -46,9 +46,16 @@ class ItemDetailPresenter extends BasePresenter<ItemDetailView> {
       view?.showItemControls(quantity: quantity, isFavorite: isFavorite);
 
   void addToCart(String notes) {
+    if (!product.isAvailable) return;
     product.quantity = quantity;
     product.notes = notes;
-    _customerRepo.addToCart(store, product, quantity: quantity, notes: notes);
+    final added = _customerRepo.addToCart(
+      store,
+      product,
+      quantity: quantity,
+      notes: notes,
+    );
+    if (!added) return;
     view?.onItemAdded(
       message: product.isPreOrder
           ? '${product.name} (Pre-Order) ditambahkan ke keranjang'

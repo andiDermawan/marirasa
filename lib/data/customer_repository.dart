@@ -503,12 +503,19 @@ class CustomerRepository {
   int get cartCount => _cartItems.fold(0, (sum, i) => sum + i.quantity);
   double get cartTotal => _cartItems.fold(0, (sum, i) => sum + i.totalPrice);
 
-  void addToCart(
+  bool addToCart(
     StoreModel store,
     ProductItemModel product, {
     int quantity = 1,
     String notes = '',
   }) {
+    final latestProduct = _products.firstWhere(
+      (p) => p.id == product.id,
+      orElse: () => product,
+    );
+    if (!latestProduct.isAvailable) {
+      return false;
+    }
     if (_cartStore != null && _cartStore!.id != store.id) {
       // Mengosongkan keranjang jika memesan dari toko lain
       _cartItems.clear();
@@ -528,6 +535,7 @@ class CustomerRepository {
     }
     cartCountNotifier.value = cartCount;
     unawaited(_persistCart());
+    return true;
   }
 
   void updateCartItemQuantity(String productId, int newQuantity) {
@@ -576,25 +584,39 @@ class CustomerRepository {
     await initialize();
     final storeId = SellerRepository().currentStoreId;
     final productId = _sellerProductId(menu.id, storeId);
+    final index = _products.indexWhere(
+      (item) => item.id == productId && item.storeId == storeId,
+    );
+    final existing = index == -1 ? null : _products[index];
     final product = ProductItemModel(
       id: productId,
       storeId: storeId,
       name: menu.name,
       subtitle: menu.description,
       price: menu.price,
+      originalPrice: existing?.originalPrice,
       imagePath: menu.imagePath,
+      discountTag: existing?.discountTag,
       isAvailable: menu.isAvailable,
       isPreOrder: menu.isPreOrder,
       stock: menu.stock,
       preOrderEta: menu.preOrderEta,
     );
-    final index = _products.indexWhere(
-      (item) => item.id == productId && item.storeId == storeId,
-    );
     if (index == -1) {
       _products.insert(0, product);
     } else {
       _products[index] = product;
+    }
+    if (!menu.isAvailable) {
+      final before = _cartItems.length;
+      _cartItems.removeWhere((i) => i.product.id == productId);
+      if (_cartItems.length != before) {
+        if (_cartItems.isEmpty) {
+          _cartStore = null;
+        }
+        cartCountNotifier.value = cartCount;
+        await _persistCart();
+      }
     }
     _refreshStoreCatalogSummary(storeId);
     await _persistProducts();
@@ -636,7 +658,11 @@ class CustomerRepository {
     if (index == -1) return;
     final current = _stores[index];
     final products = _products.where((item) => item.storeId == storeId);
-    final prices = products.map((item) => item.price).toList();
+    final availableProducts = products.where((item) => item.isAvailable).toList();
+    final activeList = availableProducts.isNotEmpty
+        ? availableProducts
+        : products.toList();
+    final prices = activeList.map((item) => item.price).toList();
     final minimumPrice = prices.isEmpty
         ? null
         : prices.reduce((a, b) => a < b ? a : b);
@@ -660,7 +686,7 @@ class CustomerRepository {
       priceRange: prices.isEmpty
           ? current.priceRange
           : '${(prices.reduce((a, b) => a < b ? a : b) / 1000).round()}-${(prices.reduce((a, b) => a > b ? a : b) / 1000).round()}rb',
-      menuVariations: prices.length,
+      menuVariations: availableProducts.length,
     );
   }
 
@@ -866,6 +892,7 @@ class CustomerRepository {
     return _products
         .where(
           (product) =>
+              product.isAvailable &&
               (storeId == null || product.storeId == storeId) &&
               !cartProductIds.contains(product.id),
         )

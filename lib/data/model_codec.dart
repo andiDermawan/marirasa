@@ -3,6 +3,18 @@ import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/models/models.dart';
 
 class ModelCodec {
+  static const Map<String, String> _legacyFoodImagePaths = {
+    'assets/images/Bakmi Olio With Sambal Matah.png':
+        'assets/images/ayam_bawang_putih.png',
+    'assets/images/img-placeholder 1.png':
+        'assets/images/ayam_terasi_daun_jeruk.png',
+    'assets/images/img-placeholder 1-1.png': 'assets/images/pepes_patin.png',
+  };
+
+  /// Remaps retired placeholder asset paths in persisted storage to current food assets.
+  static String normalizeFoodImagePath(String path) =>
+      _legacyFoodImagePaths[path] ?? path;
+
   static Map<String, dynamic> menuToJson(MenuModel value) => {
     'id': value.id,
     'name': value.name,
@@ -23,7 +35,7 @@ class ModelCodec {
     price: _double(json, 'price'),
     category: _string(json, 'category'),
     description: _string(json, 'description'),
-    imagePath: _string(json, 'imagePath'),
+    imagePath: normalizeFoodImagePath(_string(json, 'imagePath')),
     stock: _int(json, 'stock'),
     isAvailable: _bool(json, 'isAvailable', fallback: true),
     isFavorite: _bool(json, 'isFavorite'),
@@ -119,7 +131,7 @@ class ModelCodec {
     startingPrice: _string(json, 'startingPrice'),
     distanceKm: _double(json, 'distanceKm'),
     deliveryTimeMinutes: _int(json, 'deliveryTimeMinutes'),
-    imagePath: _string(json, 'imagePath'),
+    imagePath: normalizeFoodImagePath(_string(json, 'imagePath')),
     tags: _list(json, 'tags').map((item) => item.toString()).toList(),
     operatingHours: _string(json, 'operatingHours', fallback: '8AM-8PM'),
     isOpen: _bool(json, 'isOpen', fallback: true),
@@ -159,7 +171,7 @@ class ModelCodec {
         subtitle: _string(json, 'subtitle'),
         price: _double(json, 'price'),
         originalPrice: _nullableDouble(json['originalPrice']),
-        imagePath: _string(json, 'imagePath'),
+        imagePath: normalizeFoodImagePath(_string(json, 'imagePath')),
         discountTag: json['discountTag']?.toString(),
         isAvailable: _bool(json, 'isAvailable', fallback: true),
         isPreOrder: _bool(json, 'isPreOrder'),
@@ -207,7 +219,7 @@ class ModelCodec {
         totalPrice: _double(json, 'totalPrice'),
         status: _string(json, 'status'),
         orderTime: _string(json, 'orderTime'),
-        storeImagePath: _string(json, 'storeImagePath'),
+        storeImagePath: normalizeFoodImagePath(_string(json, 'storeImagePath')),
         estimatedMinutes: _int(json, 'estimatedMinutes', fallback: 15),
         isCompleted: _bool(json, 'isCompleted'),
         isPreOrder: _bool(json, 'isPreOrder'),

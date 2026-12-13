@@ -85,7 +85,7 @@ class SellerRepository {
         price: 35000,
         category: 'Makanan Utama',
         description: 'Ayam marinasi bawang putih harum',
-        imagePath: 'assets/images/Bakmi Olio With Sambal Matah.png',
+        imagePath: 'assets/images/ayam_bawang_putih.png',
         stock: 15,
       ),
     ],
@@ -96,7 +96,7 @@ class SellerRepository {
         price: 35000,
         category: 'Makanan Utama',
         description: 'Ayam marinasi terasi daun jeruk',
-        imagePath: 'assets/images/img-placeholder 1.png',
+        imagePath: 'assets/images/ayam_terasi_daun_jeruk.png',
         stock: 0,
         isPreOrder: true,
         preOrderEta: 'PO 1 Hari',
@@ -109,7 +109,7 @@ class SellerRepository {
         price: 35000,
         category: 'Makanan Utama',
         description: 'Pepesan ikan patin sedap gurih',
-        imagePath: 'assets/images/img-placeholder 1-1.png',
+        imagePath: 'assets/images/pepes_patin.png',
         stock: 6,
       ),
     ],
@@ -528,6 +528,15 @@ class SellerRepository {
       _menus[index].isAvailable = !_menus[index].isAvailable;
       await _persistMenus();
       await CustomerRepository().applySellerMenu(_menus[index]);
+    }
+  }
+
+  Future<void> toggleMenuFavorite(String id) async {
+    await initialize();
+    final index = _menus.indexWhere((m) => m.id == id);
+    if (index != -1) {
+      _menus[index].isFavorite = !_menus[index].isFavorite;
+      await _persistMenus();
     }
   }
 
