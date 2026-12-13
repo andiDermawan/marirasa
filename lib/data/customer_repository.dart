@@ -73,6 +73,7 @@ class CustomerRepository {
     _customerOwnerId = AuthRepository().currentUser?.id ?? 'guest';
     _activeOrders = _initialActiveOrdersFor(_customerOwnerId);
     _historyOrders = _initialHistoryOrdersFor(_customerOwnerId);
+    _chats = _initialChatsFor(_customerOwnerId);
     final stores = await database.readJson('customer.stores');
     final products = await database.readJson('customer.products');
     final activeOrders = await database.readJson(_userDataKey('active_orders'));
@@ -139,17 +140,19 @@ class CustomerRepository {
     } else {
       await _persistChats();
     }
+    final defaultWallet = _initialWalletFor(_customerOwnerId);
     if (wallet is Map) {
       final savedWallet = Map<String, dynamic>.from(wallet);
       _walletData = CustomerWalletInfo(
         balance:
-            (savedWallet['balance'] as num?)?.toDouble() ?? _wallet.balance,
-        coins: (savedWallet['coins'] as num?)?.toInt() ?? _wallet.coins,
+            (savedWallet['balance'] as num?)?.toDouble() ?? defaultWallet.balance,
+        coins: (savedWallet['coins'] as num?)?.toInt() ?? defaultWallet.coins,
         vouchersCount:
             (savedWallet['vouchersCount'] as num?)?.toInt() ??
-            _wallet.vouchersCount,
+            defaultWallet.vouchersCount,
       );
     } else {
+      _walletData = defaultWallet;
       await _persistWallet();
     }
     if (cart is Map) {
@@ -223,13 +226,26 @@ class CustomerRepository {
       )
       .toList();
 
+  bool _isDemoCustomer(String ownerId) =>
+      ownerId == 'guest' || ownerId == 'usr_001';
+
+  CustomerWalletInfo _initialWalletFor(String ownerId) =>
+      _isDemoCustomer(ownerId)
+      ? _demoWallet
+      : const CustomerWalletInfo(balance: 0, coins: 0, vouchersCount: 0);
+
+  List<CustomerChatModel> _initialChatsFor(String ownerId) =>
+      _isDemoCustomer(ownerId)
+      ? List.from(mockCustomerChats)
+      : <CustomerChatModel>[];
+
   List<CustomerOrderModel> _initialActiveOrdersFor(String ownerId) =>
-      ownerId == 'guest' || ownerId == 'usr_001'
+      _isDemoCustomer(ownerId)
       ? List.from(mockActiveOrders)
       : <CustomerOrderModel>[];
 
   List<CustomerOrderModel> _initialHistoryOrdersFor(String ownerId) =>
-      ownerId == 'guest' || ownerId == 'usr_001'
+      _isDemoCustomer(ownerId)
       ? List.from(mockHistoryOrders)
       : <CustomerOrderModel>[];
 
@@ -261,20 +277,18 @@ class CustomerRepository {
                 ),
               )
               .toList()
-        : List.from(mockCustomerChats);
+        : _initialChatsFor(nextOwnerId);
+    final defaultWallet = _initialWalletFor(nextOwnerId);
     _walletData = wallet is Map
         ? CustomerWalletInfo(
-            balance: (wallet['balance'] as num?)?.toDouble() ?? _wallet.balance,
-            coins: (wallet['coins'] as num?)?.toInt() ?? _wallet.coins,
+            balance:
+                (wallet['balance'] as num?)?.toDouble() ?? defaultWallet.balance,
+            coins: (wallet['coins'] as num?)?.toInt() ?? defaultWallet.coins,
             vouchersCount:
                 (wallet['vouchersCount'] as num?)?.toInt() ??
-                _wallet.vouchersCount,
+                defaultWallet.vouchersCount,
           )
-        : CustomerWalletInfo(
-            balance: _wallet.balance,
-            coins: _wallet.coins,
-            vouchersCount: _wallet.vouchersCount,
-          );
+        : defaultWallet;
     _cartStore = null;
     _cartItems.clear();
     if (cart is Map) {
@@ -301,14 +315,15 @@ class CustomerRepository {
     if (cart is! Map) await _persistCart();
   }
 
-  final CustomerWalletInfo _wallet = CustomerWalletInfo(
+  final CustomerWalletInfo _demoWallet = const CustomerWalletInfo(
     balance: 125000,
     coins: 3450,
     vouchersCount: 3,
   );
   CustomerWalletInfo? _walletData;
 
-  CustomerWalletInfo getWalletInfo() => _walletData ?? _wallet;
+  CustomerWalletInfo getWalletInfo() =>
+      _walletData ?? _initialWalletFor(_customerOwnerId);
 
   Future<bool> topUpWallet(double amount) async {
     await activateForCurrentUser();
@@ -383,17 +398,20 @@ class CustomerRepository {
   ) async {
     if (paymentMethod != 'Saldoku' && paymentMethod != 'Koin') return;
     final key = _userDataKeyFor(ownerId, 'wallet');
+    final defaultWallet = _initialWalletFor(ownerId);
     final savedWallet = await LocalDatabase.instance.readJson(key);
     final current = savedWallet is Map
         ? CustomerWalletInfo(
             balance:
-                (savedWallet['balance'] as num?)?.toDouble() ?? _wallet.balance,
-            coins: (savedWallet['coins'] as num?)?.toInt() ?? _wallet.coins,
+                (savedWallet['balance'] as num?)?.toDouble() ??
+                defaultWallet.balance,
+            coins:
+                (savedWallet['coins'] as num?)?.toInt() ?? defaultWallet.coins,
             vouchersCount:
                 (savedWallet['vouchersCount'] as num?)?.toInt() ??
-                _wallet.vouchersCount,
+                defaultWallet.vouchersCount,
           )
-        : (ownerId == _customerOwnerId ? getWalletInfo() : _wallet);
+        : (ownerId == _customerOwnerId ? getWalletInfo() : defaultWallet);
 
     final updated = CustomerWalletInfo(
       balance: paymentMethod == 'Saldoku'
@@ -763,7 +781,7 @@ class CustomerRepository {
   }) async {
     await initialize();
     final q = query.trim().toLowerCase();
-    Iterable<StoreModel> result = _stores;
+    Iterable<StoreModel> result = _stores.where((store) => store.isOpen);
 
     if (q.isNotEmpty) {
       result = result.where((store) {
@@ -775,6 +793,7 @@ class CustomerRepository {
         return _products.any(
           (p) =>
               p.storeId == store.id &&
+              p.isAvailable &&
               (p.name.toLowerCase().contains(q) ||
                   p.subtitle.toLowerCase().contains(q)),
         );
@@ -870,7 +889,10 @@ class CustomerRepository {
 
   Future<StoreModel?> getDefaultStore() async {
     await initialize();
-    return _stores.isEmpty ? null : _stores.first;
+    for (final store in _stores) {
+      if (store.isOpen) return store;
+    }
+    return null;
   }
 
   Future<bool> hasStore(String id) async {
@@ -880,7 +902,16 @@ class CustomerRepository {
 
   Future<List<ProductItemModel>> getPopularProducts() async {
     await initialize();
-    return List.from(_products);
+    final openStoreIds = _stores
+        .where((store) => store.isOpen)
+        .map((store) => store.id)
+        .toSet();
+    return _products
+        .where(
+          (product) =>
+              product.isAvailable && openStoreIds.contains(product.storeId),
+        )
+        .toList();
   }
 
   Future<List<ProductItemModel>> getSuggestedProducts({
@@ -889,10 +920,15 @@ class CustomerRepository {
   }) async {
     await initialize();
     final cartProductIds = _cartItems.map((item) => item.product.id).toSet();
+    final openStoreIds = _stores
+        .where((store) => store.isOpen)
+        .map((store) => store.id)
+        .toSet();
     return _products
         .where(
           (product) =>
               product.isAvailable &&
+              openStoreIds.contains(product.storeId) &&
               (storeId == null || product.storeId == storeId) &&
               !cartProductIds.contains(product.id),
         )
@@ -900,9 +936,18 @@ class CustomerRepository {
         .toList();
   }
 
-  Future<List<ProductItemModel>> getProductsForStore(String storeId) async {
+  Future<List<ProductItemModel>> getProductsForStore(
+    String storeId, {
+    bool includeUnavailable = false,
+  }) async {
     await initialize();
-    return _products.where((product) => product.storeId == storeId).toList();
+    return _products
+        .where(
+          (product) =>
+              product.storeId == storeId &&
+              (includeUnavailable || product.isAvailable),
+        )
+        .toList();
   }
 
   // ────────────────────────── Orders & History ─────────────────────────────

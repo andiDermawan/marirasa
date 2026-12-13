@@ -14,6 +14,7 @@ class _OperatingHoursScreenState extends State<OperatingHoursScreen>
     implements OperatingHoursView {
   late final OperatingHoursPresenter _presenter;
   bool _storeOpen = true;
+  bool _tempCloseEnabled = false;
   String _tempCloseOption = '1 Jam';
   List<OperatingDayModel> _schedules = [];
 
@@ -33,12 +34,14 @@ class _OperatingHoursScreenState extends State<OperatingHoursScreen>
   @override
   void showOperatingHours({
     required bool storeOpen,
+    required bool temporaryCloseEnabled,
     required String temporaryCloseOption,
     required List<OperatingDayModel> schedules,
   }) {
     if (!mounted) return;
     setState(() {
       _storeOpen = storeOpen;
+      _tempCloseEnabled = temporaryCloseEnabled;
       _tempCloseOption = temporaryCloseOption;
       _schedules = schedules;
     });
@@ -105,19 +108,30 @@ class _OperatingHoursScreenState extends State<OperatingHoursScreen>
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        Text(
+                      children: [
+                        const Text(
                           'Status Toko',
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 15,
+                            color: AppColors.textDark,
                           ),
                         ),
+                        const SizedBox(height: 2),
                         Text(
-                          'Buka toko untuk menerima pesanan',
+                          _tempCloseEnabled
+                              ? 'Toko ditutup sementara ($_tempCloseOption)'
+                              : (_storeOpen
+                                    ? 'Toko buka dan siap menerima pesanan'
+                                    : 'Toko tutup dan tidak tampil di pengguna'),
                           style: TextStyle(
-                            color: AppColors.textGrey,
+                            color: _tempCloseEnabled
+                                ? AppColors.primary
+                                : (_storeOpen
+                                      ? AppColors.green
+                                      : AppColors.textGrey),
                             fontSize: 12,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
@@ -127,6 +141,7 @@ class _OperatingHoursScreenState extends State<OperatingHoursScreen>
                     value: _storeOpen,
                     onChanged: _presenter.setStoreOpen,
                     activeThumbColor: AppColors.primary,
+                    activeTrackColor: AppColors.primaryLight,
                   ),
                 ],
               ),
@@ -138,6 +153,11 @@ class _OperatingHoursScreenState extends State<OperatingHoursScreen>
               decoration: BoxDecoration(
                 color: AppColors.white,
                 borderRadius: BorderRadius.circular(14),
+                border: _tempCloseEnabled
+                    ? Border.all(
+                        color: AppColors.primaryLight.withValues(alpha: 0.9),
+                      )
+                    : null,
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.04),
@@ -148,77 +168,113 @@ class _OperatingHoursScreenState extends State<OperatingHoursScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: const [
-                      Icon(
-                        Icons.timer_outlined,
-                        color: AppColors.orange,
-                        size: 20,
-                      ),
-                      SizedBox(width: 8),
-                      Text(
-                        'Tutup Sementara',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () =>
+                        _presenter.setTemporaryCloseEnabled(!_tempCloseEnabled),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryLight.withValues(
+                              alpha: 0.25,
+                            ),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(
+                            Icons.timer_outlined,
+                            color: AppColors.primary,
+                            size: 18,
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Tutup Sementara',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                        ),
+                        Checkbox(
+                          value: _tempCloseEnabled,
+                          onChanged: (value) => _presenter
+                              .setTemporaryCloseEnabled(value ?? false),
+                          activeColor: AppColors.primary,
+                          checkColor: AppColors.white,
+                          side: const BorderSide(
+                            color: AppColors.inputBorder,
+                            width: 1.5,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'Hentikan pesanan masuk untuk sementara waktu. Toko akan otomatis buka kembali setelah waktu habis.',
+                    'Centang untuk menghentikan pesanan masuk sementara. Opsi durasi akan muncul setelah dicentang.',
                     style: TextStyle(
                       color: AppColors.textGrey,
                       fontSize: 12,
                       height: 1.5,
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: ['30 Menit', '1 Jam', '2 Jam'].map((opt) {
-                      final isSelected = _tempCloseOption == opt;
-                      return Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: GestureDetector(
-                            onTap: () =>
-                                _presenter.setTemporaryCloseOption(opt),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? AppColors.primaryLight.withValues(
-                                        alpha: 0.3,
-                                      )
-                                    : AppColors.white,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? AppColors.primary
-                                      : AppColors.divider,
+                  if (_tempCloseEnabled) ...[
+                    const SizedBox(height: 14),
+                    Row(
+                      children: ['30 Menit', '1 Jam', '2 Jam'].map((opt) {
+                        final isSelected = _tempCloseOption == opt;
+                        return Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: GestureDetector(
+                              onTap: () =>
+                                  _presenter.setTemporaryCloseOption(opt),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
                                 ),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  opt,
-                                  style: TextStyle(
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? AppColors.primaryLight.withValues(
+                                          alpha: 0.28,
+                                        )
+                                      : AppColors.white,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
                                     color: isSelected
                                         ? AppColors.primary
-                                        : AppColors.textGrey,
-                                    fontWeight: isSelected
-                                        ? FontWeight.w600
-                                        : FontWeight.normal,
-                                    fontSize: 13,
+                                        : AppColors.divider,
+                                  ),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    opt,
+                                    style: TextStyle(
+                                      color: isSelected
+                                          ? AppColors.primary
+                                          : AppColors.textGrey,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w600
+                                          : FontWeight.normal,
+                                      fontSize: 13,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -372,12 +428,16 @@ class _OperatingHoursScreenState extends State<OperatingHoursScreen>
                   child: Container(
                     width: 20,
                     height: 20,
-                    decoration: BoxDecoration(
-                      color: schedule.isOpen ? AppColors.blue : AppColors.white,
+                    decoration: const BoxDecoration(
+                      color: AppColors.white,
                       shape: BoxShape.circle,
                     ),
                     child: schedule.isOpen
-                        ? const Icon(Icons.check, size: 12, color: Colors.white)
+                        ? const Icon(
+                            Icons.check,
+                            size: 12,
+                            color: AppColors.primary,
+                          )
                         : null,
                   ),
                 ),

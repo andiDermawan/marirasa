@@ -175,6 +175,8 @@ class StoreProfileData {
   String email;
   bool isHalalCertified;
   bool isOpen;
+  DateTime? temporaryCloseUntil;
+  String? temporaryCloseDuration;
   Map<String, String> operatingHours;
 
   StoreProfileData({
@@ -186,6 +188,8 @@ class StoreProfileData {
     required this.email,
     this.isHalalCertified = true,
     this.isOpen = true,
+    this.temporaryCloseUntil,
+    this.temporaryCloseDuration,
     required this.operatingHours,
   });
 }

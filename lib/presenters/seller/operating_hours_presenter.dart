@@ -5,6 +5,7 @@ import 'package:ui_marirasa/presenters/base_presenter.dart';
 abstract class OperatingHoursView {
   void showOperatingHours({
     required bool storeOpen,
+    required bool temporaryCloseEnabled,
     required String temporaryCloseOption,
     required List<OperatingDayModel> schedules,
   });
@@ -34,6 +35,7 @@ class OperatingHoursPresenter extends BasePresenter<OperatingHoursView> {
   ];
 
   bool _storeOpen = true;
+  bool _temporaryCloseEnabled = false;
   String _temporaryCloseOption = '1 Jam';
   List<OperatingDayModel> _schedules = [];
 
@@ -42,7 +44,12 @@ class OperatingHoursPresenter extends BasePresenter<OperatingHoursView> {
 
   void load() {
     final profile = _sellerRepo.getStoreProfile();
-    _storeOpen = profile.isOpen;
+    final activeTempClose =
+        profile.temporaryCloseUntil != null &&
+        profile.temporaryCloseUntil!.isAfter(DateTime.now());
+    _temporaryCloseEnabled = activeTempClose;
+    _storeOpen = activeTempClose ? false : profile.isOpen;
+    _temporaryCloseOption = profile.temporaryCloseDuration ?? '1 Jam';
     _schedules = [
       for (var index = 0; index < _days.length; index++)
         _scheduleFromStoredValue(
@@ -96,6 +103,17 @@ class OperatingHoursPresenter extends BasePresenter<OperatingHoursView> {
 
   void setStoreOpen(bool value) {
     _storeOpen = value;
+    if (value) {
+      _temporaryCloseEnabled = false;
+    }
+    _showState();
+  }
+
+  void setTemporaryCloseEnabled(bool value) {
+    _temporaryCloseEnabled = value;
+    if (value) {
+      _storeOpen = false;
+    }
     _showState();
   }
 
@@ -132,14 +150,28 @@ class OperatingHoursPresenter extends BasePresenter<OperatingHoursView> {
   Future<void> save() async {
     try {
       final profile = _sellerRepo.getStoreProfile();
-      profile
-        ..isOpen = _storeOpen
-        ..operatingHours = {
-          for (final schedule in _schedules)
-            schedule.day: schedule.isOpen
-                ? '${schedule.openTime} - ${schedule.closeTime}'
-                : 'Tutup',
+      if (_temporaryCloseEnabled) {
+        final duration = switch (_temporaryCloseOption) {
+          '30 Menit' => const Duration(minutes: 30),
+          '2 Jam' => const Duration(hours: 2),
+          _ => const Duration(hours: 1),
         };
+        profile
+          ..isOpen = false
+          ..temporaryCloseUntil = DateTime.now().add(duration)
+          ..temporaryCloseDuration = _temporaryCloseOption;
+      } else {
+        profile
+          ..isOpen = _storeOpen
+          ..temporaryCloseUntil = null
+          ..temporaryCloseDuration = null;
+      }
+      profile.operatingHours = {
+        for (final schedule in _schedules)
+          schedule.day: schedule.isOpen
+              ? '${schedule.openTime} - ${schedule.closeTime}'
+              : 'Tutup',
+      };
       await _sellerRepo.updateStoreProfile(profile);
       view?.onSaveSuccess();
     } catch (_) {
@@ -149,6 +181,7 @@ class OperatingHoursPresenter extends BasePresenter<OperatingHoursView> {
 
   void _showState() => view?.showOperatingHours(
     storeOpen: _storeOpen,
+    temporaryCloseEnabled: _temporaryCloseEnabled,
     temporaryCloseOption: _temporaryCloseOption,
     schedules: List.unmodifiable(_schedules),
   );

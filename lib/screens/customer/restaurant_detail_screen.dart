@@ -404,6 +404,24 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
                       Builder(
                         builder: (context) {
                           final popularList = _products;
+                          if (popularList.isEmpty) {
+                            return Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                color: AppColors.background,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Text(
+                                'Belum ada menu tersedia saat ini',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: AppColors.textGrey,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            );
+                          }
                           return Column(
                             children: [
                               for (
@@ -444,28 +462,31 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
               ),
 
               // Untukmu List
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 100),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Untukmu',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textDark,
+              if (_recommendedProducts.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 100),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Untukmu',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textDark,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      ..._recommendedProducts.map(
-                        (p) => _buildHorizontalProductCard(context, p),
-                      ),
-                    ],
+                        const SizedBox(height: 12),
+                        ..._recommendedProducts.map(
+                          (p) => _buildHorizontalProductCard(context, p),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ),
+                )
+              else
+                const SliverToBoxAdapter(child: SizedBox(height: 100)),
             ],
           ),
 

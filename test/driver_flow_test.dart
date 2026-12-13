@@ -19,6 +19,7 @@ import 'package:ui_marirasa/screens/auth/register_screen.dart';
 import 'package:ui_marirasa/screens/customer/customer_profile_screen.dart';
 import 'package:ui_marirasa/screens/customer/delivery_checkout_screen.dart';
 import 'package:ui_marirasa/screens/customer/item_detail_screen.dart';
+import 'package:ui_marirasa/screens/customer/nearby_stores_screen.dart';
 import 'package:ui_marirasa/screens/customer/restaurant_detail_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_chat_room_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_chat_screen.dart';
@@ -27,6 +28,7 @@ import 'package:ui_marirasa/screens/driver/driver_main_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_orders_screen.dart';
 import 'package:ui_marirasa/screens/menu/menu_screen.dart';
 import 'package:ui_marirasa/screens/menu/update_menu_screen.dart';
+import 'package:ui_marirasa/screens/profile/operating_hours_screen.dart';
 import 'package:ui_marirasa/screens/profile/profile_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/utils/formatters.dart';
@@ -1456,7 +1458,11 @@ void main() {
         final customerProducts = await CustomerRepository().getProductsForStore(
           's1',
         );
-        final customerProduct = customerProducts.firstWhere(
+        expect(customerProducts.any((p) => p.id == 'p1'), isFalse);
+
+        final allCustomerProducts = await CustomerRepository()
+            .getProductsForStore('s1', includeUnavailable: true);
+        final customerProduct = allCustomerProducts.firstWhere(
           (p) => p.id == 'p1',
         );
         expect(customerProduct.isAvailable, isFalse);
@@ -1501,12 +1507,18 @@ void main() {
           sellerMenu.copyWith(isAvailable: false),
         );
 
-        // Cart is cleared, new addToCart fails, suggested products exclude unavailable item
+        // Cart is cleared, customer catalog hides item, new addToCart fails
         expect(CustomerRepository().cartCount, 0);
+        final visibleProducts = await CustomerRepository().getProductsForStore(
+          's1',
+        );
+        expect(visibleProducts.any((p) => p.id == 'p1'), isFalse);
+
         final updatedProduct =
-            (await CustomerRepository().getProductsForStore('s1')).firstWhere(
-              (p) => p.id == 'p1',
-            );
+            (await CustomerRepository().getProductsForStore(
+              's1',
+              includeUnavailable: true,
+            )).firstWhere((p) => p.id == 'p1');
         expect(updatedProduct.isAvailable, isFalse);
         expect(updatedProduct.stockBadgeText, 'Tidak Tersedia');
         expect(CustomerRepository().addToCart(store, updatedProduct), isFalse);
@@ -1517,7 +1529,7 @@ void main() {
         );
         expect(suggested.any((p) => p.id == 'p1'), isFalse);
 
-        // RestaurantDetailScreen shows Tidak Tersedia & disabled CTA after scrolling to product card
+        // RestaurantDetailScreen hides unavailable item from customer catalog
         await tester.pumpWidget(
           MaterialApp(
             key: const ValueKey('restaurant_detail_unavailable'),
@@ -1527,20 +1539,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.scrollUntilVisible(
-          find.widgetWithText(OutlinedButton, 'Tidak Tersedia'),
-          250,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
+        expect(find.text('Ayam Ketumbar 1 box'), findsNothing);
 
-        expect(find.text('Tidak Tersedia'), findsWidgets);
-        final disabledOrderBtn = tester.widget<OutlinedButton>(
-          find.widgetWithText(OutlinedButton, 'Tidak Tersedia').first,
-        );
-        expect(disabledOrderBtn.onPressed, isNull);
-
-        // ItemDetailScreen shows Status: Menu Tidak Tersedia & disabled CTA
+        // ItemDetailScreen still guards direct navigation with Status: Menu Tidak Tersedia & disabled CTA
         await tester.pumpWidget(
           MaterialApp(
             key: const ValueKey('item_detail_unavailable'),
@@ -1556,6 +1557,186 @@ void main() {
           find.widgetWithText(ElevatedButton, 'Menu Tidak Tersedia'),
         );
         expect(detailBtn.onPressed, isNull);
+      },
+    );
+
+    test(
+      'newly registered customer, seller, and driver start with clean empty balances and zero ratings',
+      () async {
+        await AuthRepository().registerCustomer(
+          name: 'Pelanggan Baru',
+          email: 'baru@marirasa.id',
+          phone: '081200001111',
+          password: 'password123',
+        );
+        await CustomerRepository().activateForCurrentUser();
+        final wallet = CustomerRepository().getWalletInfo();
+        expect(wallet.balance, 0);
+        expect(wallet.coins, 0);
+        expect(wallet.vouchersCount, 0);
+        expect(await CustomerRepository().getActiveOrders(), isEmpty);
+        expect(await CustomerRepository().getHistoryOrders(), isEmpty);
+        expect(await CustomerRepository().getChats(), isEmpty);
+        expect(CustomerRepository().cartCount, 0);
+
+        await AuthRepository().registerSeller(
+          storeName: 'Dapur Baru',
+          ownerName: 'Budi Baru',
+          email: 'tokobaru@marirasa.id',
+          phone: '081200002222',
+          password: 'password123',
+          address: 'Jl. Baru No. 5',
+        );
+        await SellerRepository().activateForCurrentSeller();
+        expect(await SellerRepository().getMenus(), isEmpty);
+        expect(await SellerRepository().getOrdersByStatus('Semua'), isEmpty);
+        expect(await SellerRepository().getPayoutHistory(), isEmpty);
+        expect(await SellerRepository().getWithdrawableBalance(), 0);
+        final summary = await SellerRepository().getDashboardSummary();
+        expect(summary.rating, 0);
+
+        await AuthRepository().registerDriver(
+          fullName: 'Kurir Baru',
+          email: 'kurirbaru@marirasa.id',
+          phone: '081200003333',
+          password: 'password123',
+          vehicleType: 'Motor',
+          vehicleName: 'Honda Beat',
+          plateNumber: 'DA 9999 MR',
+        );
+        await DriverRepository().activateForCurrentDriver();
+        final driverProfile = DriverRepository().getDriverProfile();
+        final earnings = await DriverRepository().getEarningsReport(
+          'Hari Ini',
+        );
+        expect(earnings.walletBalance, 0);
+        expect(earnings.transactions, isEmpty);
+        expect(driverProfile.completedDeliveries, 0);
+        expect(driverProfile.rating, 0);
+      },
+    );
+
+    testWidgets(
+      'closed store is hidden from customer NearbyStoresScreen and getDefaultStore',
+      (WidgetTester tester) async {
+        await AuthRepository().loginSeller(
+          email: 'seller@marirasa.id',
+          password: '12345678',
+        );
+        await SellerRepository().activateForCurrentSeller();
+        final profile = SellerRepository().getStoreProfile();
+        profile.isOpen = false;
+        await SellerRepository().updateStoreProfile(profile);
+
+        await AuthRepository().loginCustomer(
+          email: 'demo@email.com',
+          password: 'password123',
+        );
+        await CustomerRepository().activateForCurrentUser();
+
+        final stores = await CustomerRepository().getNearbyStores();
+        expect(stores.any((s) => s.id == 's1'), isFalse);
+        expect((await CustomerRepository().getDefaultStore())?.id, isNot('s1'));
+        final s1Products = await CustomerRepository().getPopularProducts();
+        expect(s1Products.any((p) => p.storeId == 's1'), isFalse);
+
+        await tester.pumpWidget(
+          MaterialApp(theme: AppTheme.theme, home: const NearbyStoresScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Tumbas Segar'), findsNothing);
+        expect(find.text('Lauk Marinasi'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'OperatingHoursScreen uses harmonious colors and reveals Tutup Sementara durations only after checkbox is checked',
+      (WidgetTester tester) async {
+        await AuthRepository().loginSeller(
+          email: 'seller@marirasa.id',
+          password: '12345678',
+        );
+        await SellerRepository().activateForCurrentSeller();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.theme,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const OperatingHoursScreen(),
+                      ),
+                    ),
+                    child: const Text('Buka Jam Operasional'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Buka Jam Operasional'));
+        await tester.pumpAndSettle();
+
+        // Duration chips are hidden before checking Tutup Sementara
+        expect(find.text('30 Menit'), findsNothing);
+        expect(find.text('1 Jam'), findsNothing);
+        expect(find.text('2 Jam'), findsNothing);
+
+        // No clashing blue thumbs exist on the screen
+        final blueThumbs = tester.widgetList<Container>(find.byType(Container)).where((c) {
+          final dec = c.decoration;
+          return dec is BoxDecoration && dec.color == AppColors.blue;
+        });
+        expect(blueThumbs, isEmpty);
+
+        // Check Tutup Sementara checkbox -> options appear & store switch turns off
+        await tester.tap(find.byType(Checkbox));
+        await tester.pumpAndSettle();
+
+        expect(find.text('30 Menit'), findsOneWidget);
+        expect(find.text('1 Jam'), findsOneWidget);
+        expect(find.text('2 Jam'), findsOneWidget);
+        expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+
+        await tester.tap(find.text('2 Jam'));
+        await tester.pumpAndSettle();
+
+        final saveBtn = find.widgetWithText(
+          ElevatedButton,
+          'Simpan Pengaturan',
+        );
+        await tester.ensureVisible(saveBtn);
+        await tester.tap(saveBtn);
+        await tester.pumpAndSettle();
+
+        final savedProfile = SellerRepository().getStoreProfile();
+        expect(savedProfile.isOpen, isFalse);
+        expect(savedProfile.temporaryCloseUntil, isNotNull);
+        expect(savedProfile.temporaryCloseDuration, '2 Jam');
+        expect(
+          (await CustomerRepository().getNearbyStores()).any(
+            (s) => s.id == 's1',
+          ),
+          isFalse,
+        );
+
+        // Advance fake clock past 2-hour temporary close and verify auto-reopen clears timer
+        await tester.pump(const Duration(hours: 2, seconds: 1));
+        await tester.pumpAndSettle();
+        final reopenedProfile = SellerRepository().getStoreProfile();
+        expect(reopenedProfile.isOpen, isTrue);
+        expect(reopenedProfile.temporaryCloseUntil, isNull);
+        expect(
+          (await CustomerRepository().getNearbyStores()).any(
+            (s) => s.id == 's1',
+          ),
+          isTrue,
+        );
       },
     );
   });

@@ -19,6 +19,7 @@ class SellerRepository {
   String _currentStoreId = 's1';
   Future<void>? _initialization;
   bool _initialized = false;
+  Timer? _tempCloseTimer;
 
   String get currentStoreId => _currentStoreId;
   String get currentSellerId => _ownerId;
@@ -38,6 +39,8 @@ class SellerRepository {
       }
     }
     _orderTimers.clear();
+    _tempCloseTimer?.cancel();
+    _tempCloseTimer = null;
     _menus = List.from(mockMenus);
     _orders = List.from(mockOrders);
     _ownerId = 'seller_001';
@@ -315,6 +318,7 @@ class SellerRepository {
     } else {
       await _persistProfile();
     }
+    await _syncTemporaryCloseTimer();
     for (final menu in _menus) {
       await CustomerRepository().applySellerMenu(menu);
     }
@@ -331,6 +335,8 @@ class SellerRepository {
       }
     }
     _orderTimers.clear();
+    _tempCloseTimer?.cancel();
+    _tempCloseTimer = null;
     _ownerId = user.id;
     _currentStoreId = _storeIdFor(_ownerId);
     await _loadCurrentSellerData();
@@ -368,6 +374,8 @@ class SellerRepository {
     'email': profile.email,
     'isHalalCertified': profile.isHalalCertified,
     'isOpen': profile.isOpen,
+    'temporaryCloseUntil': ?profile.temporaryCloseUntil?.toIso8601String(),
+    'temporaryCloseDuration': ?profile.temporaryCloseDuration,
     'operatingHours': profile.operatingHours,
   };
 
@@ -382,10 +390,41 @@ class SellerRepository {
         email: json['email']?.toString() ?? _storeProfile.email,
         isHalalCertified: json['isHalalCertified'] as bool? ?? true,
         isOpen: json['isOpen'] as bool? ?? true,
+        temporaryCloseUntil: json['temporaryCloseUntil'] == null
+            ? null
+            : DateTime.tryParse(json['temporaryCloseUntil'].toString()),
+        temporaryCloseDuration: json['temporaryCloseDuration']?.toString(),
         operatingHours: Map<String, String>.from(
           (json['operatingHours'] as Map?) ?? _storeProfile.operatingHours,
         ),
       );
+
+  Future<void> _syncTemporaryCloseTimer() async {
+    _tempCloseTimer?.cancel();
+    _tempCloseTimer = null;
+    final closeUntil = _storeProfile.temporaryCloseUntil;
+    if (closeUntil == null) return;
+    final remaining = closeUntil.difference(DateTime.now());
+    if (remaining <= Duration.zero) {
+      await _reopenAfterTemporaryClose();
+      return;
+    }
+    _storeProfile.isOpen = false;
+    _tempCloseTimer = Timer(remaining, () {
+      unawaited(_reopenAfterTemporaryClose());
+    });
+  }
+
+  Future<void> _reopenAfterTemporaryClose() async {
+    _tempCloseTimer?.cancel();
+    _tempCloseTimer = null;
+    _storeProfile
+      ..isOpen = true
+      ..temporaryCloseUntil = null
+      ..temporaryCloseDuration = null;
+    await _persistProfile();
+    await CustomerRepository().updatePrimaryStoreProfile(_storeProfile);
+  }
 
   Future<void> _persistProfile() => LocalDatabase.instance.writeJson(
     _dataKey('profile'),
@@ -470,6 +509,7 @@ class SellerRepository {
     final todayRevenue = todayOrders
         .where((order) => order.status == 'Selesai')
         .fold<double>(0, (sum, order) => sum + order.totalPrice);
+    final store = await CustomerRepository().getStoreById(_currentStoreId);
     return SellerDashboardSummary(
       storeName: _storeProfile.name,
       dateText: _formatDate(now),
@@ -477,7 +517,7 @@ class SellerRepository {
       targetRevenue: 5000000,
       totalOrders: todayOrders.length,
       pendingOrders: todayOrders.where((o) => o.status == 'Baru').length,
-      rating: 4.8,
+      rating: store?.rating ?? (_ownerId == 'seller_001' ? 4.8 : 0.0),
       recentOrders: (List<OrderModel>.from(
         _orders,
       )..sort((a, b) => b.createdAt.compareTo(a.createdAt))).take(5).toList(),
@@ -864,9 +904,15 @@ class SellerRepository {
 
   Future<void> updateStoreProfile(StoreProfileData data) async {
     await initialize();
+    if (data.isOpen) {
+      data
+        ..temporaryCloseUntil = null
+        ..temporaryCloseDuration = null;
+    }
     _storeProfile = data;
     await _persistProfile();
-    await CustomerRepository().updatePrimaryStoreProfile(data);
+    await _syncTemporaryCloseTimer();
+    await CustomerRepository().updatePrimaryStoreProfile(_storeProfile);
   }
 
   String _formatDate(DateTime date) {
