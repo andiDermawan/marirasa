@@ -244,13 +244,17 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
     }
     await db.execute('''
       INSERT OR IGNORE INTO user_roles (user_id, role)
-      SELECT id, 'customer' FROM users
+      SELECT id, role FROM users
       WHERE is_placeholder = 0
     ''');
     await db.execute('''
-      INSERT OR IGNORE INTO user_roles (user_id, role)
-      SELECT id, 'seller' FROM users
-      WHERE is_placeholder = 0 AND role = 'seller'
+      DELETE FROM user_roles
+      WHERE EXISTS (
+        SELECT 1 FROM users
+        WHERE users.id = user_roles.user_id
+          AND users.is_placeholder = 0
+          AND users.role != user_roles.role
+      )
     ''');
   }
 
@@ -640,16 +644,9 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
         'sort_order': i,
         'is_placeholder': 0,
       });
-      final roles =
-          (account['roles'] as List?)?.map((role) => role.toString()).toSet() ??
-          <String>{'customer'};
-      roles.add('customer');
-      if (_string(account, 'role') == 'seller') roles.add('seller');
-      if (_string(account, 'role') == 'driver') roles.add('driver');
+      final role = _string(account, 'role', fallback: 'customer');
       await db.delete('user_roles', where: 'user_id = ?', whereArgs: [id]);
-      for (final role in roles) {
-        await db.insert('user_roles', {'user_id': id, 'role': role});
-      }
+      await db.insert('user_roles', {'user_id': id, 'role': role});
     }
   }
 
@@ -686,21 +683,15 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
     final id = _string(user, 'id');
     if (id.isEmpty) return;
     await _ensureUser(db, id, user: user);
-    final roles =
-        (user['roles'] as List?)?.map((role) => role.toString()).toSet() ??
-        <String>{'customer'};
-    roles.add('customer');
-    if (_string(user, 'role') == 'seller') roles.add('seller');
-    if (_string(user, 'role') == 'driver') roles.add('driver');
-    for (final role in roles) {
-      await db.insert('user_roles', {
-        'user_id': id,
-        'role': role,
-      }, conflictAlgorithm: ConflictAlgorithm.ignore);
-    }
+    final role = _string(user, 'role', fallback: 'customer');
+    await db.delete('user_roles', where: 'user_id = ?', whereArgs: [id]);
+    await db.insert('user_roles', {
+      'user_id': id,
+      'role': role,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
     await _upsert(db, 'user_sessions', 'singleton_id', 1, {
       'user_id': id,
-      'active_role': _string(user, 'role', fallback: 'customer'),
+      'active_role': role,
     });
   }
 

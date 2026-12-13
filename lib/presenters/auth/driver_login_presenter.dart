@@ -34,11 +34,13 @@ class DriverLoginPresenter extends BasePresenter<DriverLoginView> {
       );
       view?.hideLoading();
       if (success) {
-        await CustomerRepository().activateForCurrentUser();
+        await CustomerRepository().initialize();
         await DriverRepository().activateForCurrentDriver();
         view?.onLoginSuccess();
       } else {
-        view?.onLoginError('Email, No. HP, atau kata sandi kurir salah');
+        view?.onLoginError(
+          _authRepo.lastError ?? 'Email, No. HP, atau kata sandi kurir salah',
+        );
       }
     } catch (_) {
       view?.hideLoading();

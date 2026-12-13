@@ -47,9 +47,9 @@ class _DriverLoginScreenState extends State<DriverLoginScreen>
   @override
   void onLoginSuccess() {
     if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const DriverMainScreen()),
+      (route) => false,
     );
   }
 
@@ -81,7 +81,7 @@ class _DriverLoginScreenState extends State<DriverLoginScreen>
               );
             },
             child: const Text(
-              'Mode Pelanggan',
+              'Login Pelanggan',
               style: TextStyle(
                 color: AppColors.primary,
                 fontWeight: FontWeight.w700,

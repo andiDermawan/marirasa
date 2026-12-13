@@ -270,7 +270,11 @@ class CustomerRepository {
                 (wallet['vouchersCount'] as num?)?.toInt() ??
                 _wallet.vouchersCount,
           )
-        : null;
+        : CustomerWalletInfo(
+            balance: _wallet.balance,
+            coins: _wallet.coins,
+            vouchersCount: _wallet.vouchersCount,
+          );
     _cartStore = null;
     _cartItems.clear();
     if (cart is Map) {
@@ -289,6 +293,7 @@ class CustomerRepository {
     }
     cartCountNotifier.value = cartCount;
     ordersNotifier.value++;
+    walletNotifier.value++;
     if (activeOrders is! List) await _persistActiveOrders();
     if (historyOrders is! List) await _persistHistoryOrders();
     if (chats is! List) await _persistChats();
@@ -304,6 +309,26 @@ class CustomerRepository {
   CustomerWalletInfo? _walletData;
 
   CustomerWalletInfo getWalletInfo() => _walletData ?? _wallet;
+
+  Future<bool> topUpWallet(double amount) async {
+    await activateForCurrentUser();
+    if (amount <= 0) return false;
+    final previousWallet = _walletData;
+    final currentWallet = getWalletInfo();
+    _walletData = CustomerWalletInfo(
+      balance: currentWallet.balance + amount,
+      coins: currentWallet.coins,
+      vouchersCount: currentWallet.vouchersCount,
+    );
+    try {
+      await _persistWallet();
+    } catch (_) {
+      _walletData = previousWallet;
+      rethrow;
+    }
+    walletNotifier.value++;
+    return true;
+  }
 
   void _ensureWalletCanPay(String paymentMethod, double amount) {
     final currentWallet = getWalletInfo();
@@ -948,71 +973,79 @@ class CustomerRepository {
     required String paymentMethod,
     double deliveryFee = 0,
   }) async {
-    await initialize();
+    await activateForCurrentUser();
     final lines = [(product: item, quantity: quantity)];
     _validateOrderItems(store, lines);
     final totalPrice = (item.price * quantity) + deliveryFee;
-    _ensureWalletCanPay(paymentMethod, totalPrice);
-    await Future.delayed(const Duration(milliseconds: 200));
-    final now = DateTime.now();
-    final timeStr =
-        'Hari Ini, ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')} • ${item.isPreOrder ? "Pre-Order" : "Pengantaran"}';
-
-    final cartItem = CartItemModel(product: item, quantity: quantity);
-
-    final orderId =
-        '${item.isPreOrder ? "PO" : "MR"}-${DateTime.now().microsecondsSinceEpoch}';
-    final newOrder = CustomerOrderModel(
-      orderId: orderId,
-      storeName: store.name,
-      items: '${quantity}x ${item.name}${item.isPreOrder ? " (PO)" : ""}',
-      totalPrice: totalPrice,
-      status: item.isPreOrder ? 'Pre-Order' : 'Baru',
-      orderTime: timeStr,
-      storeImagePath: store.imagePath,
-      estimatedMinutes: item.isPreOrder ? store.deliveryTimeMinutes : 2,
-      isPreOrder: item.isPreOrder,
-      orderItems: [cartItem],
-      store: store,
-      deliveryAddress: address,
-      paymentMethod: paymentMethod,
-      deliveryFee: deliveryFee,
-    );
-    _activeOrders.insert(0, newOrder);
-    await _persistActiveOrders();
-    ordersNotifier.value++;
-
-    // Teruskan pesanan ke Mitra (Seller)
-    final currentUser = AuthRepository().currentUser;
-    final customerName = currentUser?.name ?? 'Pelanggan MariRasa';
-    final sellerOrder = OrderModel(
-      orderId: orderId,
-      storeId: store.id,
-      customerId: currentUser?.id,
-      customerName: customerName,
-      customerPhone: currentUser?.phone ?? '',
-      orderTime:
-          '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-      orderType: item.isPreOrder ? 'Pre-Order' : 'Ojek Online',
-      items: [
-        OrderItem(
-          name: '${item.name}${item.isPreOrder ? " (PO)" : ""}',
-          qty: quantity,
-          size: '1 box',
-        ),
-      ],
-      totalPrice: totalPrice,
-      deliveryFee: deliveryFee,
-      status: 'Baru',
-      isPreOrder: item.isPreOrder,
-      deliveryAddress: address,
-      paymentMethod: paymentMethod,
-    );
-    await _reserveStockForOrderItems(store, lines);
-    await SellerRepository().addIncomingOrder(sellerOrder, storeId: store.id);
     await _chargeWallet(paymentMethod, totalPrice);
 
-    return newOrder;
+    try {
+      await Future.delayed(const Duration(milliseconds: 200));
+      final now = DateTime.now();
+      final timeStr =
+          'Hari Ini, ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')} • ${item.isPreOrder ? "Pre-Order" : "Pengantaran"}';
+
+      final cartItem = CartItemModel(product: item, quantity: quantity);
+
+      final orderId =
+          '${item.isPreOrder ? "PO" : "MR"}-${DateTime.now().microsecondsSinceEpoch}';
+      final newOrder = CustomerOrderModel(
+        orderId: orderId,
+        storeName: store.name,
+        items: '${quantity}x ${item.name}${item.isPreOrder ? " (PO)" : ""}',
+        totalPrice: totalPrice,
+        status: item.isPreOrder ? 'Pre-Order' : 'Baru',
+        orderTime: timeStr,
+        storeImagePath: store.imagePath,
+        estimatedMinutes: item.isPreOrder ? store.deliveryTimeMinutes : 2,
+        isPreOrder: item.isPreOrder,
+        orderItems: [cartItem],
+        store: store,
+        deliveryAddress: address,
+        paymentMethod: paymentMethod,
+        deliveryFee: deliveryFee,
+      );
+      _activeOrders.insert(0, newOrder);
+      await _persistActiveOrders();
+      ordersNotifier.value++;
+
+      // Teruskan pesanan ke Mitra (Seller)
+      final currentUser = AuthRepository().currentUser;
+      final customerName = currentUser?.name ?? 'Pelanggan MariRasa';
+      final sellerOrder = OrderModel(
+        orderId: orderId,
+        storeId: store.id,
+        customerId: currentUser?.id,
+        customerName: customerName,
+        customerPhone: currentUser?.phone ?? '',
+        orderTime:
+            '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+        orderType: item.isPreOrder ? 'Pre-Order' : 'Ojek Online',
+        items: [
+          OrderItem(
+            name: '${item.name}${item.isPreOrder ? " (PO)" : ""}',
+            qty: quantity,
+            size: '1 box',
+          ),
+        ],
+        totalPrice: totalPrice,
+        deliveryFee: deliveryFee,
+        status: 'Baru',
+        isPreOrder: item.isPreOrder,
+        deliveryAddress: address,
+        paymentMethod: paymentMethod,
+      );
+      await _reserveStockForOrderItems(store, lines);
+      await SellerRepository().addIncomingOrder(
+        sellerOrder,
+        storeId: store.id,
+      );
+
+      return newOrder;
+    } catch (_) {
+      await _refundWalletForOwner(_customerOwnerId, paymentMethod, totalPrice);
+      rethrow;
+    }
   }
 
   Future<CustomerOrderModel> createOrderFromCart({
@@ -1020,7 +1053,7 @@ class CustomerRepository {
     required String paymentMethod,
     double deliveryFee = 0,
   }) async {
-    await initialize();
+    await activateForCurrentUser();
     await Future.delayed(const Duration(milliseconds: 200));
     if (_cartItems.isEmpty) {
       throw StateError('Keranjang belanja kosong');
@@ -1031,7 +1064,8 @@ class CustomerRepository {
         .toList();
     _validateOrderItems(store, lines);
     final totalDue = cartTotal + deliveryFee;
-    _ensureWalletCanPay(paymentMethod, totalDue);
+    await _chargeWallet(paymentMethod, totalDue);
+
     final readyCartItems = _cartItems
         .where((i) => !i.product.isPreOrder)
         .toList();
@@ -1044,146 +1078,150 @@ class CustomerRepository {
 
     CustomerOrderModel? primaryOrder;
 
-    // 1. Pesanan Ready: Langsung diproses hari ini tanpa menunggu PO
-    if (readyCartItems.isNotEmpty) {
-      final readySummary = readyCartItems
-          .map((i) => '${i.quantity}x ${i.product.name}')
-          .join(', ');
-      final readySubtotal = readyCartItems.fold<double>(
-        0,
-        (sum, i) => sum + i.totalPrice,
-      );
-      final readyTotal = readySubtotal + deliveryFee;
-      final readyOrderId = 'MR-$timestamp';
-      final readyTimeStr =
-          'Hari Ini, ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')} • Pengantaran';
+    try {
+      // 1. Pesanan Ready: Langsung diproses hari ini tanpa menunggu PO
+      if (readyCartItems.isNotEmpty) {
+        final readySummary = readyCartItems
+            .map((i) => '${i.quantity}x ${i.product.name}')
+            .join(', ');
+        final readySubtotal = readyCartItems.fold<double>(
+          0,
+          (sum, i) => sum + i.totalPrice,
+        );
+        final readyTotal = readySubtotal + deliveryFee;
+        final readyOrderId = 'MR-$timestamp';
+        final readyTimeStr =
+            'Hari Ini, ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')} • Pengantaran';
 
-      final readyOrder = CustomerOrderModel(
-        orderId: readyOrderId,
-        storeName: store.name,
-        items: readySummary,
-        totalPrice: readyTotal,
-        status: 'Baru',
-        orderTime: readyTimeStr,
-        storeImagePath: store.imagePath,
-        estimatedMinutes: 2,
-        isPreOrder: false,
-        orderItems: List.from(readyCartItems),
-        store: store,
-        deliveryAddress: address,
-        paymentMethod: paymentMethod,
-        deliveryFee: deliveryFee,
-      );
+        final readyOrder = CustomerOrderModel(
+          orderId: readyOrderId,
+          storeName: store.name,
+          items: readySummary,
+          totalPrice: readyTotal,
+          status: 'Baru',
+          orderTime: readyTimeStr,
+          storeImagePath: store.imagePath,
+          estimatedMinutes: 2,
+          isPreOrder: false,
+          orderItems: List.from(readyCartItems),
+          store: store,
+          deliveryAddress: address,
+          paymentMethod: paymentMethod,
+          deliveryFee: deliveryFee,
+        );
 
-      _activeOrders.insert(0, readyOrder);
-      primaryOrder = readyOrder;
+        _activeOrders.insert(0, readyOrder);
+        primaryOrder = readyOrder;
 
-      // Teruskan pesanan ready ke Akun Mitra
-      final sellerReadyOrder = OrderModel(
-        orderId: readyOrderId,
-        storeId: store.id,
-        customerId: currentUser?.id,
-        customerName: customerName,
-        customerPhone: currentUser?.phone ?? '',
-        orderTime:
-            '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-        orderType: 'Ojek Online',
-        items: readyCartItems
-            .map(
-              (ci) => OrderItem(
-                name: ci.product.name,
-                qty: ci.quantity,
-                size: ci.notes.isNotEmpty ? '(${ci.notes})' : '1 box',
-              ),
-            )
-            .toList(),
-        totalPrice: readyTotal,
-        deliveryFee: deliveryFee,
-        status: 'Baru',
-        isPreOrder: false,
-        deliveryAddress: address,
-        paymentMethod: paymentMethod,
-      );
-      await SellerRepository().addIncomingOrder(
-        sellerReadyOrder,
-        storeId: store.id,
-      );
+        // Teruskan pesanan ready ke Akun Mitra
+        final sellerReadyOrder = OrderModel(
+          orderId: readyOrderId,
+          storeId: store.id,
+          customerId: currentUser?.id,
+          customerName: customerName,
+          customerPhone: currentUser?.phone ?? '',
+          orderTime:
+              '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+          orderType: 'Ojek Online',
+          items: readyCartItems
+              .map(
+                (ci) => OrderItem(
+                  name: ci.product.name,
+                  qty: ci.quantity,
+                  size: ci.notes.isNotEmpty ? '(${ci.notes})' : '1 box',
+                ),
+              )
+              .toList(),
+          totalPrice: readyTotal,
+          deliveryFee: deliveryFee,
+          status: 'Baru',
+          isPreOrder: false,
+          deliveryAddress: address,
+          paymentMethod: paymentMethod,
+        );
+        await SellerRepository().addIncomingOrder(
+          sellerReadyOrder,
+          storeId: store.id,
+        );
+      }
+
+      // 2. Pesanan Pre-Order: Diproses terpisah sesuai jadwal PO (tidak menahan pesanan ready)
+      if (poCartItems.isNotEmpty) {
+        final poSummary = poCartItems
+            .map((i) => '${i.quantity}x ${i.product.name} (PO)')
+            .join(', ');
+        final poSubtotal = poCartItems.fold<double>(
+          0,
+          (sum, i) => sum + i.totalPrice,
+        );
+        final poDeliveryFee = readyCartItems.isEmpty ? deliveryFee : 0.0;
+        final poTotal = poSubtotal + poDeliveryFee;
+        final poOrderId = 'PO-$timestamp';
+        final poTimeStr =
+            'Hari Ini, ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')} • Pre-Order';
+
+        final poOrder = CustomerOrderModel(
+          orderId: poOrderId,
+          storeName: store.name,
+          items: poSummary,
+          totalPrice: poTotal,
+          status: 'Pre-Order',
+          orderTime: poTimeStr,
+          storeImagePath: store.imagePath,
+          estimatedMinutes: store.deliveryTimeMinutes,
+          isPreOrder: true,
+          orderItems: List.from(poCartItems),
+          store: store,
+          deliveryAddress: address,
+          paymentMethod: paymentMethod,
+          deliveryFee: poDeliveryFee,
+        );
+
+        _activeOrders.insert(0, poOrder);
+        primaryOrder ??= poOrder;
+
+        // Teruskan pesanan pre-order ke Akun Mitra
+        final sellerPoOrder = OrderModel(
+          orderId: poOrderId,
+          storeId: store.id,
+          customerId: currentUser?.id,
+          customerName: customerName,
+          customerPhone: currentUser?.phone ?? '',
+          orderTime:
+              '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+          orderType: 'Pre-Order',
+          items: poCartItems
+              .map(
+                (ci) => OrderItem(
+                  name: '${ci.product.name} (PO)',
+                  qty: ci.quantity,
+                  size: ci.notes.isNotEmpty ? '(${ci.notes})' : '1 box',
+                ),
+              )
+              .toList(),
+          totalPrice: poTotal,
+          deliveryFee: poDeliveryFee,
+          status: 'Baru',
+          isPreOrder: true,
+          deliveryAddress: address,
+          paymentMethod: paymentMethod,
+        );
+        await SellerRepository().addIncomingOrder(
+          sellerPoOrder,
+          storeId: store.id,
+        );
+      }
+
+      await _reserveStockForOrderItems(store, lines);
+      ordersNotifier.value++;
+      await _persistActiveOrders();
+      clearCart();
+
+      return primaryOrder!;
+    } catch (_) {
+      await _refundWalletForOwner(_customerOwnerId, paymentMethod, totalDue);
+      rethrow;
     }
-
-    // 2. Pesanan Pre-Order: Diproses terpisah sesuai jadwal PO (tidak menahan pesanan ready)
-    if (poCartItems.isNotEmpty) {
-      final poSummary = poCartItems
-          .map((i) => '${i.quantity}x ${i.product.name} (PO)')
-          .join(', ');
-      final poSubtotal = poCartItems.fold<double>(
-        0,
-        (sum, i) => sum + i.totalPrice,
-      );
-      final poDeliveryFee = readyCartItems.isEmpty ? deliveryFee : 0.0;
-      final poTotal = poSubtotal + poDeliveryFee;
-      final poOrderId = 'PO-$timestamp';
-      final poTimeStr =
-          'Hari Ini, ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')} • Pre-Order';
-
-      final poOrder = CustomerOrderModel(
-        orderId: poOrderId,
-        storeName: store.name,
-        items: poSummary,
-        totalPrice: poTotal,
-        status: 'Pre-Order',
-        orderTime: poTimeStr,
-        storeImagePath: store.imagePath,
-        estimatedMinutes: store.deliveryTimeMinutes,
-        isPreOrder: true,
-        orderItems: List.from(poCartItems),
-        store: store,
-        deliveryAddress: address,
-        paymentMethod: paymentMethod,
-        deliveryFee: poDeliveryFee,
-      );
-
-      _activeOrders.insert(0, poOrder);
-      primaryOrder ??= poOrder;
-
-      // Teruskan pesanan pre-order ke Akun Mitra
-      final sellerPoOrder = OrderModel(
-        orderId: poOrderId,
-        storeId: store.id,
-        customerId: currentUser?.id,
-        customerName: customerName,
-        customerPhone: currentUser?.phone ?? '',
-        orderTime:
-            '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-        orderType: 'Pre-Order',
-        items: poCartItems
-            .map(
-              (ci) => OrderItem(
-                name: '${ci.product.name} (PO)',
-                qty: ci.quantity,
-                size: ci.notes.isNotEmpty ? '(${ci.notes})' : '1 box',
-              ),
-            )
-            .toList(),
-        totalPrice: poTotal,
-        deliveryFee: poDeliveryFee,
-        status: 'Baru',
-        isPreOrder: true,
-        deliveryAddress: address,
-        paymentMethod: paymentMethod,
-      );
-      await SellerRepository().addIncomingOrder(
-        sellerPoOrder,
-        storeId: store.id,
-      );
-    }
-
-    await _reserveStockForOrderItems(store, lines);
-    ordersNotifier.value++;
-    await _persistActiveOrders();
-    await _chargeWallet(paymentMethod, totalDue);
-    clearCart();
-
-    return primaryOrder!;
   }
 
   Future<void> completeOrder(String orderId) async {

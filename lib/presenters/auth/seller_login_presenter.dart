@@ -34,13 +34,15 @@ class SellerLoginPresenter extends BasePresenter<SellerLoginView> {
       );
       view?.hideLoading();
       if (success) {
-        await CustomerRepository().activateForCurrentUser();
+        await CustomerRepository().initialize();
         final sellerRepository = SellerRepository();
         await sellerRepository.activateForCurrentSeller();
         await sellerRepository.ensureStoreForCurrentSeller();
         view?.onLoginSuccess();
       } else {
-        view?.onLoginError('Email atau kata sandi salah');
+        view?.onLoginError(
+          _authRepo.lastError ?? 'Email atau kata sandi salah',
+        );
       }
     } catch (_) {
       view?.hideLoading();

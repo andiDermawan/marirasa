@@ -10,6 +10,8 @@ abstract class DeliveryCheckoutView {
     required double shippingFee,
     required double total,
     required String paymentMethod,
+    required double availableBalance,
+    required int availableCoins,
   });
   void showSuggestedProducts(List<ProductItemModel> products);
   void onOrderPlaced(CustomerOrderModel order);
@@ -40,9 +42,13 @@ class DeliveryCheckoutPresenter extends BasePresenter<DeliveryCheckoutView> {
         quantity: initialQuantity > 0 ? initialQuantity : 1,
       );
     }
+    _customerRepo.walletNotifier.addListener(_onWalletChanged);
   }
 
+  void _onWalletChanged() => _updateSummary();
+
   Future<void> init() async {
+    await _customerRepo.activateForCurrentUser();
     _updateSummary();
     view?.showSuggestedProducts(
       await _customerRepo.getSuggestedProducts(storeId: store.id, limit: 2),
@@ -50,6 +56,8 @@ class DeliveryCheckoutPresenter extends BasePresenter<DeliveryCheckoutView> {
   }
 
   List<CartItemModel> get cartItems => _customerRepo.cartItems;
+
+  Future<bool> topUpBalance(double amount) => _customerRepo.topUpWallet(amount);
 
   void incrementItem(String productId) {
     final item = _customerRepo.cartItems.firstWhere(
@@ -98,6 +106,7 @@ class DeliveryCheckoutPresenter extends BasePresenter<DeliveryCheckoutView> {
     final totalQty = _customerRepo.cartCount;
     final subtotal = _customerRepo.cartTotal;
     final total = subtotal + shippingFee;
+    final wallet = _customerRepo.getWalletInfo();
 
     view?.showOrderSummary(
       items: items,
@@ -106,6 +115,8 @@ class DeliveryCheckoutPresenter extends BasePresenter<DeliveryCheckoutView> {
       shippingFee: shippingFee,
       total: total,
       paymentMethod: paymentMethod,
+      availableBalance: wallet.balance,
+      availableCoins: wallet.coins,
     );
   }
 
@@ -136,5 +147,11 @@ class DeliveryCheckoutPresenter extends BasePresenter<DeliveryCheckoutView> {
     } finally {
       _isSubmitting = false;
     }
+  }
+
+  @override
+  void detachView() {
+    _customerRepo.walletNotifier.removeListener(_onWalletChanged);
+    super.detachView();
   }
 }

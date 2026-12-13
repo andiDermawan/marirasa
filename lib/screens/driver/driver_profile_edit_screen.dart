@@ -42,7 +42,7 @@ class _DriverProfileEditScreenState extends State<DriverProfileEditScreen>
   }
 
   @override
-  void showProfile(DriverProfileData profile, {required bool canUseSellerMode}) {
+  void showProfile(DriverProfileData profile) {
     if (!mounted || _loaded) return;
     _loaded = true;
     setState(() {
@@ -65,12 +65,6 @@ class _DriverProfileEditScreenState extends State<DriverProfileEditScreen>
     );
     Navigator.pop(context);
   }
-
-  @override
-  void onCustomerModeReady() {}
-
-  @override
-  void onSellerModeReady() {}
 
   void _save() {
     if (_nameCtrl.text.trim().isEmpty ||

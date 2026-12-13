@@ -1,11 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/presenters/customer/customer_profile_presenter.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
-import 'package:ui_marirasa/screens/auth/driver_register_screen.dart';
-import 'package:ui_marirasa/screens/auth/seller_register_screen.dart';
 import 'package:ui_marirasa/screens/auth/welcome_screen.dart';
-import 'package:ui_marirasa/screens/dashboard/main_screen.dart';
-import 'package:ui_marirasa/screens/driver/driver_main_screen.dart';
 import 'package:ui_marirasa/widgets/app_image.dart';
 
 class CustomerProfileScreen extends StatefulWidget {
@@ -18,10 +14,10 @@ class CustomerProfileScreen extends StatefulWidget {
 class _CustomerProfileScreenState extends State<CustomerProfileScreen>
     implements CustomerProfileView {
   late final CustomerProfilePresenter _presenter;
-  String _name = 'Andi Ulin Aseli';
-  String _phone = '+62 812-3456-7890';
-  double _balance = 699000;
-  int _coins = 200;
+  String _name = 'Pelanggan MariRasa';
+  String _phone = '';
+  double _balance = 0;
+  int _coins = 0;
 
   @override
   void initState() {
@@ -62,58 +58,90 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
     );
   }
 
-  @override
-  void onSellerModeReady() {
-    if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const MainScreen()),
-    );
-  }
-
-  @override
-  void onSellerRegistrationRequired() {
-    if (!mounted) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const SellerRegisterScreen()),
-    );
-  }
-
-  @override
-  void onSellerModeError() {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Toko akun ini gagal dimuat. Coba lagi.')),
-    );
-  }
-
-  @override
-  void onDriverModeReady() {
-    if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const DriverMainScreen()),
-    );
-  }
-
-  @override
-  void onDriverRegistrationRequired() {
-    if (!mounted) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const DriverRegisterScreen()),
-    );
-  }
-
-  @override
-  void onDriverModeError() {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Akun kurir ini gagal dimuat. Coba lagi.'),
+  void _showTopUpDialog() {
+    final amountCtrl = TextEditingController(text: '50000');
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Isi Saldo Saldoku',
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Saldo saat ini: Rp${_formatPrice(_balance)}',
+              style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [25000, 50000, 100000, 250000].map((nominal) {
+                return ActionChip(
+                  label: Text('Rp${_formatPrice(nominal.toDouble())}'),
+                  onPressed: () => amountCtrl.text = nominal.toString(),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: amountCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Nominal Top Up',
+                prefixText: 'Rp ',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final raw = amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
+              final amount = double.tryParse(raw) ?? 0;
+              if (amount <= 0) return;
+              final ok = await _presenter.topUpBalance(amount);
+              if (!mounted || !ctx.mounted) return;
+              Navigator.pop(ctx);
+              if (ok) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Saldo bertambah Rp${_formatPrice(amount)}',
+                    ),
+                    backgroundColor: AppColors.green,
+                  ),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            child: const Text(
+              'Isi Saldo',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
       ),
-    );
+    ).whenComplete(amountCtrl.dispose);
+  }
+
+  String _formatPrice(double price) {
+    final formatted = price.round().toString();
+    final buffer = StringBuffer();
+    for (int i = 0; i < formatted.length; i++) {
+      if (i > 0 && (formatted.length - i) % 3 == 0) buffer.write('.');
+      buffer.write(formatted[i]);
+    }
+    return buffer.toString();
   }
 
   @override
@@ -184,26 +212,47 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
                   ],
                 ),
                 const SizedBox(width: 16),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _name,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textDark,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _name,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textDark,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _phone,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textGrey,
+                      const SizedBox(height: 4),
+                      Text(
+                        _phone,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textGrey,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryLight.withValues(alpha: 0.25),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text(
+                          'Pelanggan',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -213,12 +262,16 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
             Row(
               children: [
                 Expanded(
-                  child: _buildBalanceCard(
-                    icon: Icons.account_balance_wallet,
-                    iconColor: AppColors.primary,
-                    iconBg: AppColors.primaryLight.withValues(alpha: 0.3),
-                    title: 'Dompet anda',
-                    amount: 'Rp${_balance.toInt()}',
+                  child: GestureDetector(
+                    onTap: _showTopUpDialog,
+                    child: _buildBalanceCard(
+                      icon: Icons.account_balance_wallet,
+                      iconColor: AppColors.primary,
+                      iconBg: AppColors.primaryLight.withValues(alpha: 0.3),
+                      title: 'Dompet anda',
+                      amount: 'Rp${_formatPrice(_balance)}',
+                      badgeLabel: '+ Isi Saldo',
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -232,140 +285,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
                   ),
                 ),
               ],
-            ),
-            const SizedBox(height: 24),
-
-            // Switch to Seller Mode Banner
-            GestureDetector(
-              onTap: _presenter.switchToSellerMode,
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [AppColors.primary, Color(0xFFF3637F)],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.3),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: const BoxDecoration(
-                        color: Colors.white24,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.storefront,
-                        color: Colors.white,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
-                          Text(
-                            'Beralih ke MariRasa Seller',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Kelola toko, pesanan dan menu jualan Anda',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(
-                      Icons.arrow_forward_ios,
-                      color: Colors.white,
-                      size: 14,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Switch to Driver Mode Banner
-            GestureDetector(
-              onTap: _presenter.switchToDriverMode,
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF00897B), Color(0xFF26A69A)],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF00897B).withValues(alpha: 0.25),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: const BoxDecoration(
-                        color: Colors.white24,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.delivery_dining,
-                        color: Colors.white,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Beralih ke MariRasa Kurir',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Antar pesanan dan dapatkan penghasilan harian',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(
-                      Icons.arrow_forward_ios,
-                      color: Colors.white,
-                      size: 14,
-                    ),
-                  ],
-                ),
-              ),
             ),
             const SizedBox(height: 24),
 
@@ -464,6 +383,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
     required Color iconBg,
     required String title,
     required String amount,
+    String? badgeLabel,
   }) {
     return Container(
       padding: const EdgeInsets.all(14),
@@ -481,10 +401,24 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
-            child: Icon(icon, color: iconColor, size: 20),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
+                child: Icon(icon, color: iconColor, size: 20),
+              ),
+              if (badgeLabel != null)
+                Text(
+                  badgeLabel,
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 10),
           Text(

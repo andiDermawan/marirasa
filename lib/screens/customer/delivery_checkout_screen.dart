@@ -23,6 +23,8 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
   double _subtotal = 0;
   double _shippingFee = 0;
   double _total = 0;
+  double _availableBalance = 0;
+  int _availableCoins = 0;
   String _paymentMethod = 'Saldoku';
   List<ProductItemModel> _suggestedProducts = [];
   String _address =
@@ -54,6 +56,8 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
     required double shippingFee,
     required double total,
     required String paymentMethod,
+    required double availableBalance,
+    required int availableCoins,
   }) {
     if (mounted) {
       setState(() {
@@ -63,6 +67,8 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
         _shippingFee = shippingFee;
         _total = total;
         _paymentMethod = paymentMethod;
+        _availableBalance = availableBalance;
+        _availableCoins = availableCoins;
       });
     }
   }
@@ -181,13 +187,17 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                         PopupMenuButton<String>(
                           onSelected: (val) => _presenter.setPaymentMethod(val),
                           itemBuilder: (context) => [
-                            const PopupMenuItem(
+                            PopupMenuItem(
                               value: 'Saldoku',
-                              child: Text('Saldoku'),
+                              child: Text(
+                                'Saldoku (Saldo: Rp${_formatPrice(_availableBalance)})',
+                              ),
                             ),
-                            const PopupMenuItem(
+                            PopupMenuItem(
                               value: 'Koin',
-                              child: Text('Koin MariRasa'),
+                              child: Text(
+                                'Koin MariRasa ($_availableCoins Koin)',
+                              ),
                             ),
                             const PopupMenuItem(
                               value: 'COD',
@@ -252,18 +262,88 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        _presenter.hasFreeShipping
-                            ? 'Kamu hemat Rp${_formatPrice(_presenter.baseShippingFee)}'
-                            : 'Biaya antar jarak ${widget.store.distanceKm.toStringAsFixed(1)} km',
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                    Builder(
+                      builder: (context) {
+                        final isInsufficientSaldo =
+                            _paymentMethod == 'Saldoku' &&
+                            _total > _availableBalance + 0.0001;
+                        final isInsufficientCoins =
+                            _paymentMethod == 'Koin' &&
+                            _total.round() > _availableCoins;
+
+                        if (isInsufficientSaldo) {
+                          final shortfall = (_total - _availableBalance).clamp(
+                            0.0,
+                            double.infinity,
+                          );
+                          return Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Saldo Saldoku Rp${_formatPrice(_availableBalance)} tidak cukup (kurang Rp${_formatPrice(shortfall)})',
+                                  style: const TextStyle(
+                                    color: Color(0xFFD32F2F),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                onTap: () => _showTopUpDialog(shortfall),
+                                child: const Text(
+                                  'Isi Saldo',
+                                  style: TextStyle(
+                                    color: AppColors.primary,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    decoration: TextDecoration.underline,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        }
+                        if (isInsufficientCoins) {
+                          return Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Koin ($_availableCoins) tidak cukup untuk membayar Rp${_formatPrice(_total)}',
+                              style: const TextStyle(
+                                color: Color(0xFFD32F2F),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          );
+                        }
+                        if (_paymentMethod == 'Saldoku') {
+                          return Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Saldo Saldoku: Rp${_formatPrice(_availableBalance)} • Sisa setelah bayar: Rp${_formatPrice(_availableBalance - _total)}',
+                              style: const TextStyle(
+                                color: Color(0xFF2E7D32),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          );
+                        }
+                        return Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _presenter.hasFreeShipping
+                                ? 'Kamu hemat Rp${_formatPrice(_presenter.baseShippingFee)}'
+                                : 'Biaya antar jarak ${widget.store.distanceKm.toStringAsFixed(1)} km',
+                            style: const TextStyle(
+                              color: AppColors.primary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                     const SizedBox(height: 10),
                     Builder(
@@ -275,6 +355,14 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                           (i) => i.product.isPreOrder,
                         );
                         final isMixed = hasReady && hasPreOrder;
+                        final isInsufficientSaldo =
+                            _paymentMethod == 'Saldoku' &&
+                            _total > _availableBalance + 0.0001;
+                        final isInsufficientCoins =
+                            _paymentMethod == 'Koin' &&
+                            _total.round() > _availableCoins;
+                        final isPaymentBlocked =
+                            isInsufficientSaldo || isInsufficientCoins;
 
                         return ElevatedButton(
                           onPressed: () => _presenter.submitOrder(
@@ -283,7 +371,9 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                                 : '$_address (Catatan: $_deliveryNotes)',
                           ),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: (isMixed || !hasPreOrder)
+                            backgroundColor: isPaymentBlocked
+                                ? const Color(0xFFBDBDBD)
+                                : (isMixed || !hasPreOrder)
                                 ? AppColors.primary
                                 : const Color(0xFFFF9900),
                             minimumSize: const Size(double.infinity, 48),
@@ -294,7 +384,37 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              if (isMixed) ...[
+                              if (isInsufficientSaldo) ...[
+                                const Icon(
+                                  Icons.account_balance_wallet_outlined,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                const Text(
+                                  'Saldo Tidak Cukup',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ] else if (isInsufficientCoins) ...[
+                                const Icon(
+                                  Icons.monetization_on_outlined,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                const Text(
+                                  'Koin Tidak Cukup',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ] else if (isMixed) ...[
                                 const Icon(
                                   Icons.flash_on,
                                   color: Colors.white,
@@ -1190,6 +1310,74 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
         ],
       ),
     );
+  }
+
+  void _showTopUpDialog(double suggestedShortfall) {
+    final defaultNominal = suggestedShortfall > 0
+        ? ((suggestedShortfall / 10000).ceil() * 10000).clamp(25000, 1000000)
+        : 50000;
+    final controller = TextEditingController(text: defaultNominal.toString());
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Isi Saldo Saldoku',
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Saldo saat ini: Rp${_formatPrice(_availableBalance)}',
+              style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Nominal Top Up',
+                prefixText: 'Rp ',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final raw = controller.text.replaceAll(RegExp(r'[^0-9]'), '');
+              final amount = double.tryParse(raw) ?? 0;
+              if (amount <= 0) return;
+              final ok = await _presenter.topUpBalance(amount);
+              if (!mounted || !ctx.mounted) return;
+              Navigator.pop(ctx);
+              if (ok) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Saldo Saldoku bertambah Rp${_formatPrice(amount)}',
+                    ),
+                    backgroundColor: AppColors.green,
+                  ),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            child: const Text(
+              'Isi Saldo',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    ).whenComplete(controller.dispose);
   }
 
   void _showDeliveryNotesDialog() {

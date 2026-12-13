@@ -22,9 +22,9 @@ class UserModel {
     required this.role,
     this.ownerName = '',
     List<String>? roles,
-  }) : roles = List.unmodifiable(roles ?? [role]);
+  }) : roles = List.unmodifiable([role]);
 
-  bool canUseRole(String value) => roles.contains(value);
+  bool canUseRole(String value) => role == value;
 
   UserModel withRole(String value) => UserModel(
     id: id,
@@ -33,7 +33,7 @@ class UserModel {
     phone: phone,
     role: value,
     ownerName: ownerName,
-    roles: roles,
+    roles: [value],
   );
 
   Map<String, dynamic> toJson() => {
@@ -66,7 +66,9 @@ class AuthRepository {
   bool _initialized = false;
   final List<Map<String, dynamic>> _accounts = [];
   UserModel? _currentUser;
+  String? _lastError;
   UserModel? get currentUser => _currentUser;
+  String? get lastError => _lastError;
 
   Future<void> initialize() {
     if (_initialized) return Future.value();
@@ -79,6 +81,7 @@ class AuthRepository {
   void resetForTesting() {
     _accounts.clear();
     _currentUser = null;
+    _lastError = null;
     _initialization = null;
     _initialized = false;
   }
@@ -114,7 +117,7 @@ class AuthRepository {
         email: 'seller@marirasa.id',
         phone: '081987654321',
         role: 'seller',
-        roles: const ['customer', 'seller'],
+        roles: const ['seller'],
       ),
       password: '12345678',
     );
@@ -125,7 +128,7 @@ class AuthRepository {
         email: 'seller.lauk@marirasa.id',
         phone: '081234567802',
         role: 'seller',
-        roles: const ['customer', 'seller'],
+        roles: const ['seller'],
       ),
       password: '12345678',
     );
@@ -136,7 +139,7 @@ class AuthRepository {
         email: 'seller.iwak@marirasa.id',
         phone: '081234567803',
         role: 'seller',
-        roles: const ['customer', 'seller'],
+        roles: const ['seller'],
       ),
       password: '12345678',
     );
@@ -147,7 +150,7 @@ class AuthRepository {
         email: 'seller.mamang@marirasa.id',
         phone: '081234567804',
         role: 'seller',
-        roles: const ['customer', 'seller'],
+        roles: const ['seller'],
       ),
       password: '12345678',
     );
@@ -158,14 +161,30 @@ class AuthRepository {
         email: 'driver@marirasa.id',
         phone: '081234567899',
         role: 'driver',
-        roles: const ['customer', 'driver'],
+        roles: const ['driver'],
       ),
       password: '12345678',
     );
     await _persistAccounts();
     final savedUser = await database.readJson('auth.current_user');
     if (savedUser is Map) {
-      _currentUser = UserModel.fromJson(Map<String, dynamic>.from(savedUser));
+      final restored = UserModel.fromJson(Map<String, dynamic>.from(savedUser));
+      final matchedAccount = _accounts.cast<Map<String, dynamic>?>().firstWhere(
+        (account) =>
+            account != null &&
+            (account['id'] == restored.id ||
+                _normalizeEmail(account['email'] as String? ?? '') ==
+                    _normalizeEmail(restored.email)),
+        orElse: () => null,
+      );
+      if (matchedAccount != null) {
+        final canonicalRole = _canonicalRole(
+          matchedAccount['role']?.toString(),
+        );
+        _currentUser = restored.withRole(canonicalRole);
+      } else {
+        _currentUser = restored.withRole(_canonicalRole(restored.role));
+      }
     }
   }
 
@@ -180,16 +199,25 @@ class AuthRepository {
     _accounts.add(_makeAccount(user: user, password: password));
   }
 
+  String _canonicalRole(String? role) => switch (role) {
+    'seller' => 'seller',
+    'driver' => 'driver',
+    _ => 'customer',
+  };
+
+  String _roleLabel(String role) => switch (role) {
+    'seller' => 'Mitra Toko',
+    'driver' => 'Kurir / Driver',
+    _ => 'Pelanggan',
+  };
+
   Map<String, dynamic> _upgradeAccount(Map<String, dynamic> account) {
-    final oldRole = account['role']?.toString() ?? 'customer';
-    final storedRoles = (account['roles'] as List?)
-        ?.map((role) => role.toString())
-        .toSet();
-    final roles = storedRoles ?? <String>{'customer'};
-    roles.add('customer');
-    if (oldRole == 'seller') roles.add('seller');
-    if (oldRole == 'driver') roles.add('driver');
-    return {...account, 'roles': roles.toList()};
+    final role = _canonicalRole(account['role']?.toString());
+    return {
+      ...account,
+      'role': role,
+      'roles': [role],
+    };
   }
 
   Map<String, dynamic> _makeAccount({
@@ -212,6 +240,17 @@ class AuthRepository {
 
   String _normalizeEmail(String email) => email.trim().toLowerCase();
 
+  String _normalizePhone(String phone) {
+    final cleaned = phone.replaceAll(RegExp(r'[\s\-\(\)]'), '');
+    if (cleaned.startsWith('+62')) {
+      return '0${cleaned.substring(3)}';
+    }
+    if (cleaned.startsWith('62') && cleaned.length > 9) {
+      return '0${cleaned.substring(2)}';
+    }
+    return cleaned;
+  }
+
   Future<void> _persistAccounts() =>
       LocalDatabase.instance.writeJson('auth.accounts', _accounts);
 
@@ -223,27 +262,41 @@ class AuthRepository {
   Future<bool> switchRole(String role) async {
     await initialize();
     final user = _currentUser;
-    if (user == null || !user.canUseRole(role)) return false;
-    if (user.role == role) return true;
-    await _setCurrentUser(user.withRole(role));
+    return user != null && user.role == role;
+  }
+
+  Future<bool> _loginForRole({
+    required String email,
+    required String password,
+    required String expectedRole,
+  }) async {
+    _lastError = null;
+    await initialize();
+    final account = _findAccount(email);
+    if (account == null ||
+        account['passwordHash'] !=
+            _passwordHash(password, account['passwordSalt'] as String? ?? '')) {
+      _lastError = 'Email, No. HP, atau kata sandi salah';
+      return false;
+    }
+    final actualRole = _canonicalRole(account['role']?.toString());
+    if (actualRole != expectedRole) {
+      _lastError =
+          'Akun ini terdaftar sebagai ${_roleLabel(actualRole)} dan tidak dapat masuk sebagai ${_roleLabel(expectedRole)}.';
+      return false;
+    }
+    await _setCurrentUser(UserModel.fromJson(account).withRole(expectedRole));
     return true;
   }
 
   Future<bool> loginCustomer({
     required String email,
     required String password,
-  }) async {
-    await initialize();
-    final account = _findAccount(email);
-    if (account == null ||
-        !_accountHasRole(account, 'customer') ||
-        account['passwordHash'] !=
-            _passwordHash(password, account['passwordSalt'] as String? ?? '')) {
-      return false;
-    }
-    await _setCurrentUser(UserModel.fromJson(account).withRole('customer'));
-    return true;
-  }
+  }) => _loginForRole(
+    email: email,
+    password: password,
+    expectedRole: 'customer',
+  );
 
   Future<bool> registerCustomer({
     required String name,
@@ -251,15 +304,18 @@ class AuthRepository {
     required String phone,
     required String password,
   }) async {
+    _lastError = null;
     await initialize();
     final normalizedEmail = _normalizeEmail(email);
     if (name.trim().isEmpty || normalizedEmail.isEmpty || password.length < 6) {
+      _lastError = 'Data pendaftaran pelanggan tidak lengkap';
       return false;
     }
-    if (_accounts.any(
-      (account) =>
-          _normalizeEmail(account['email'] as String? ?? '') == normalizedEmail,
-    )) {
+    final conflict = _findConflictAccount(normalizedEmail, phone);
+    if (conflict != null) {
+      final existingRole = _canonicalRole(conflict['role']?.toString());
+      _lastError =
+          'Email atau nomor telepon sudah terdaftar pada akun ${_roleLabel(existingRole)}. Setiap peran wajib menggunakan akun terpisah.';
       return false;
     }
     final user = UserModel(
@@ -279,18 +335,11 @@ class AuthRepository {
   Future<bool> loginSeller({
     required String email,
     required String password,
-  }) async {
-    await initialize();
-    final account = _findAccount(email);
-    if (account == null ||
-        !_accountHasRole(account, 'seller') ||
-        account['passwordHash'] !=
-            _passwordHash(password, account['passwordSalt'] as String? ?? '')) {
-      return false;
-    }
-    await _setCurrentUser(UserModel.fromJson(account).withRole('seller'));
-    return true;
-  }
+  }) => _loginForRole(
+    email: email,
+    password: password,
+    expectedRole: 'seller',
+  );
 
   Future<bool> registerSeller({
     required String storeName,
@@ -300,6 +349,7 @@ class AuthRepository {
     required String address,
     required String password,
   }) async {
+    _lastError = null;
     await initialize();
     final normalizedEmail = _normalizeEmail(email);
     if (storeName.trim().isEmpty ||
@@ -307,34 +357,15 @@ class AuthRepository {
         phone.trim().isEmpty ||
         normalizedEmail.isEmpty ||
         password.length < 6) {
+      _lastError = 'Data pendaftaran mitra tidak lengkap';
       return false;
     }
-    final existingAccount = _findAccount(normalizedEmail);
-    if (existingAccount != null) {
-      final existingSalt = existingAccount['passwordSalt'] as String? ?? '';
-      if (existingAccount['passwordHash'] !=
-          _passwordHash(password, existingSalt)) {
-        return false;
-      }
-      if (_accountHasRole(existingAccount, 'seller')) return false;
-      final roles =
-          (existingAccount['roles'] as List?)
-              ?.map((role) => role.toString())
-              .toSet() ??
-          <String>{'customer'};
-      roles
-        ..add('customer')
-        ..add('seller');
-      existingAccount['roles'] = roles.toList();
-      await _persistAccounts();
-      await _setCurrentUser(
-        UserModel.fromJson(existingAccount).withRole('seller'),
-      );
-      await LocalDatabase.instance.writeJson(
-        'seller.user.${existingAccount['id']}.registration',
-        {'address': address.trim(), 'ownerName': ownerName.trim()},
-      );
-      return true;
+    final conflict = _findConflictAccount(normalizedEmail, phone);
+    if (conflict != null) {
+      final existingRole = _canonicalRole(conflict['role']?.toString());
+      _lastError =
+          'Email atau nomor telepon sudah terdaftar pada akun ${_roleLabel(existingRole)}. Setiap peran wajib menggunakan akun terpisah.';
+      return false;
     }
     final user = UserModel(
       id: 'seller_${DateTime.now().microsecondsSinceEpoch}',
@@ -343,7 +374,7 @@ class AuthRepository {
       phone: phone.trim(),
       role: 'seller',
       ownerName: ownerName.trim(),
-      roles: const ['customer', 'seller'],
+      roles: const ['seller'],
     );
     _accounts.add(_makeAccount(user: user, password: password));
     await _persistAccounts();
@@ -358,18 +389,11 @@ class AuthRepository {
   Future<bool> loginDriver({
     required String email,
     required String password,
-  }) async {
-    await initialize();
-    final account = _findAccount(email);
-    if (account == null ||
-        !_accountHasRole(account, 'driver') ||
-        account['passwordHash'] !=
-            _passwordHash(password, account['passwordSalt'] as String? ?? '')) {
-      return false;
-    }
-    await _setCurrentUser(UserModel.fromJson(account).withRole('driver'));
-    return true;
-  }
+  }) => _loginForRole(
+    email: email,
+    password: password,
+    expectedRole: 'driver',
+  );
 
   Future<bool> registerDriver({
     required String fullName,
@@ -380,6 +404,7 @@ class AuthRepository {
     required String plateNumber,
     required String password,
   }) async {
+    _lastError = null;
     await initialize();
     final normalizedEmail = _normalizeEmail(email);
     if (fullName.trim().isEmpty ||
@@ -388,38 +413,15 @@ class AuthRepository {
         vehicleName.trim().isEmpty ||
         plateNumber.trim().isEmpty ||
         password.length < 6) {
+      _lastError = 'Data pendaftaran kurir tidak lengkap';
       return false;
     }
-    final existingAccount = _findAccount(normalizedEmail);
-    if (existingAccount != null) {
-      final existingSalt = existingAccount['passwordSalt'] as String? ?? '';
-      if (existingAccount['passwordHash'] !=
-          _passwordHash(password, existingSalt)) {
-        return false;
-      }
-      if (_accountHasRole(existingAccount, 'driver')) return false;
-      final roles =
-          (existingAccount['roles'] as List?)
-              ?.map((role) => role.toString())
-              .toSet() ??
-          <String>{'customer'};
-      roles
-        ..add('customer')
-        ..add('driver');
-      existingAccount['roles'] = roles.toList();
-      await _persistAccounts();
-      await _setCurrentUser(
-        UserModel.fromJson(existingAccount).withRole('driver'),
-      );
-      await LocalDatabase.instance.writeJson(
-        'driver.user.${existingAccount['id']}.registration',
-        {
-          'vehicleType': vehicleType.trim(),
-          'vehicleName': vehicleName.trim(),
-          'plateNumber': plateNumber.trim().toUpperCase(),
-        },
-      );
-      return true;
+    final conflict = _findConflictAccount(normalizedEmail, phone);
+    if (conflict != null) {
+      final existingRole = _canonicalRole(conflict['role']?.toString());
+      _lastError =
+          'Email atau nomor telepon sudah terdaftar pada akun ${_roleLabel(existingRole)}. Setiap peran wajib menggunakan akun terpisah.';
+      return false;
     }
     final user = UserModel(
       id: 'driver_${DateTime.now().microsecondsSinceEpoch}',
@@ -427,7 +429,7 @@ class AuthRepository {
       email: normalizedEmail,
       phone: phone.trim(),
       role: 'driver',
-      roles: const ['customer', 'driver'],
+      roles: const ['driver'],
     );
     _accounts.add(_makeAccount(user: user, password: password));
     await _persistAccounts();
@@ -443,24 +445,33 @@ class AuthRepository {
     return true;
   }
 
-  Map<String, dynamic>? _findAccount(String email) {
-    final identifier = email.trim().toLowerCase();
+  Map<String, dynamic>? _findConflictAccount(String email, String phone) {
+    final normalizedEmail = _normalizeEmail(email);
+    final normalizedPhone = _normalizePhone(phone);
     for (final account in _accounts) {
-      if (_normalizeEmail(account['email'] as String? ?? '') == identifier ||
-          (account['phone'] as String? ?? '').replaceAll(' ', '') ==
-              identifier.replaceAll(' ', '')) {
+      if (_normalizeEmail(account['email'] as String? ?? '') == normalizedEmail) {
+        return account;
+      }
+      if (normalizedPhone.isNotEmpty &&
+          _normalizePhone(account['phone'] as String? ?? '') == normalizedPhone) {
         return account;
       }
     }
     return null;
   }
 
-  bool _accountHasRole(Map<String, dynamic> account, String role) {
-    final roles = (account['roles'] as List?)
-        ?.map((value) => value.toString())
-        .toSet();
-    return roles?.contains(role) ??
-        (role == 'customer' || account['role'] == role);
+  Map<String, dynamic>? _findAccount(String email) {
+    final identifier = email.trim().toLowerCase();
+    final normalizedPhone = _normalizePhone(email);
+    for (final account in _accounts) {
+      if (_normalizeEmail(account['email'] as String? ?? '') == identifier ||
+          (normalizedPhone.isNotEmpty &&
+              _normalizePhone(account['phone'] as String? ?? '') ==
+                  normalizedPhone)) {
+        return account;
+      }
+    }
+    return null;
   }
 
   Future<void> logout() async {

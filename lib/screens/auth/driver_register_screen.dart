@@ -56,9 +56,9 @@ class _DriverRegisterScreenState extends State<DriverRegisterScreen>
   @override
   void onRegisterSuccess() {
     if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const DriverMainScreen()),
+      (route) => false,
     );
   }
 
@@ -124,7 +124,7 @@ class _DriverRegisterScreenState extends State<DriverRegisterScreen>
             const SizedBox(height: 6),
             const Center(
               child: Text(
-                'Gunakan akun MariRasa yang sama atau daftar baru untuk mulai mengantar pesanan.',
+                'Daftar akun khusus Kurir / Driver. Akun Kurir terpisah dari Pelanggan dan Mitra Toko serta tidak dapat dialihkan.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: AppColors.textGrey),
               ),

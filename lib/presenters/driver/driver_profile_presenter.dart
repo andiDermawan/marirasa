@@ -1,32 +1,17 @@
-import 'package:ui_marirasa/data/auth_repository.dart';
-import 'package:ui_marirasa/data/customer_repository.dart';
 import 'package:ui_marirasa/data/driver_repository.dart';
-import 'package:ui_marirasa/data/seller_repository.dart';
 import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/presenters/base_presenter.dart';
 
 abstract class DriverProfileView {
-  void showProfile(DriverProfileData profile, {required bool canUseSellerMode});
+  void showProfile(DriverProfileData profile);
   void onSaveSuccess(String message);
-  void onCustomerModeReady();
-  void onSellerModeReady();
 }
 
 class DriverProfilePresenter extends BasePresenter<DriverProfileView> {
   final DriverRepository _driverRepo;
-  final AuthRepository _authRepo;
-  final CustomerRepository _customerRepo;
-  final SellerRepository _sellerRepo;
 
-  DriverProfilePresenter({
-    DriverRepository? driverRepo,
-    AuthRepository? authRepo,
-    CustomerRepository? customerRepo,
-    SellerRepository? sellerRepo,
-  }) : _driverRepo = driverRepo ?? DriverRepository(),
-       _authRepo = authRepo ?? AuthRepository(),
-       _customerRepo = customerRepo ?? CustomerRepository(),
-       _sellerRepo = sellerRepo ?? SellerRepository() {
+  DriverProfilePresenter({DriverRepository? driverRepo})
+    : _driverRepo = driverRepo ?? DriverRepository() {
     _driverRepo.profileNotifier.addListener(_onProfileChanged);
   }
 
@@ -35,8 +20,7 @@ class DriverProfilePresenter extends BasePresenter<DriverProfileView> {
   Future<void> loadProfile() async {
     await _driverRepo.initialize();
     final profile = _driverRepo.getDriverProfile();
-    final canSell = _authRepo.currentUser?.canUseRole('seller') ?? false;
-    view?.showProfile(profile, canUseSellerMode: canSell);
+    view?.showProfile(profile);
   }
 
   Future<void> updateProfile({
@@ -56,25 +40,8 @@ class DriverProfilePresenter extends BasePresenter<DriverProfileView> {
       ..plateNumber = plateNumber.trim().toUpperCase()
       ..serviceArea = serviceArea.trim();
     await _driverRepo.updateDriverProfile(current);
-    final canSell = _authRepo.currentUser?.canUseRole('seller') ?? false;
-    view?.showProfile(current, canUseSellerMode: canSell);
+    view?.showProfile(current);
     view?.onSaveSuccess('Informasi kurir & kendaraan berhasil disimpan');
-  }
-
-  Future<void> switchToCustomerMode() async {
-    final switched = await _authRepo.switchRole('customer');
-    if (!switched) return;
-    await _customerRepo.activateForCurrentUser();
-    view?.onCustomerModeReady();
-  }
-
-  Future<void> switchToSellerMode() async {
-    final switched = await _authRepo.switchRole('seller');
-    if (!switched) return;
-    await _customerRepo.activateForCurrentUser();
-    await _sellerRepo.activateForCurrentSeller();
-    await _sellerRepo.ensureStoreForCurrentSeller();
-    view?.onSellerModeReady();
   }
 
   @override

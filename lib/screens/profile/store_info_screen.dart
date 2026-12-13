@@ -69,15 +69,6 @@ class _StoreInfoScreenState extends State<StoreInfoScreen>
     }
   }
 
-  @override
-  void onCustomerModeReady() {}
-
-  @override
-  void onDriverModeReady() {}
-
-  @override
-  void onDriverRegistrationRequired() {}
-
   void _saveChanges() {
     _presenter.updateStoreInfo(
       name: _nameCtrl.text,

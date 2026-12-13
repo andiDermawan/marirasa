@@ -63,7 +63,7 @@ class DriverRegisterPresenter extends BasePresenter<DriverRegisterView> {
       );
       if (success) {
         final user = _authRepo.currentUser;
-        await CustomerRepository().activateForCurrentUser();
+        await CustomerRepository().initialize();
         if (user != null) {
           await DriverRepository().saveInitialDriverRegistration(
             driverId: user.id,
@@ -82,7 +82,7 @@ class DriverRegisterPresenter extends BasePresenter<DriverRegisterView> {
         view?.onRegisterSuccess();
       } else {
         view?.onRegisterError(
-          'Pendaftaran kurir gagal. Pastikan kata sandi cocok jika email sudah terdaftar.',
+          _authRepo.lastError ?? 'Pendaftaran kurir gagal',
         );
       }
     } catch (_) {

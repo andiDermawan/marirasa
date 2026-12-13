@@ -54,9 +54,9 @@ class _SellerRegisterScreenState extends State<SellerRegisterScreen>
   @override
   void onRegisterSuccess() {
     if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const MainScreen()),
+      (route) => false,
     );
   }
 
@@ -121,7 +121,7 @@ class _SellerRegisterScreenState extends State<SellerRegisterScreen>
             const SizedBox(height: 6),
             const Center(
               child: Text(
-                'Gunakan akun MariRasa yang sama. Akun pelanggan akan mendapat akses untuk mengelola toko.',
+                'Daftar akun khusus Mitra Toko. Akun Mitra terpisah dari Pelanggan dan Kurir serta tidak dapat dialihkan.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: AppColors.textGrey),
               ),

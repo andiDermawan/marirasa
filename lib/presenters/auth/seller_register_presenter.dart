@@ -60,7 +60,7 @@ class SellerRegisterPresenter extends BasePresenter<SellerRegisterView> {
         password: password,
       );
       if (success) {
-        await CustomerRepository().activateForCurrentUser();
+        await CustomerRepository().initialize();
         final sellerRepository = SellerRepository();
         await sellerRepository.activateForCurrentSeller();
         final profile = sellerRepository.getStoreProfile();
@@ -77,7 +77,9 @@ class SellerRegisterPresenter extends BasePresenter<SellerRegisterView> {
       if (success) {
         view?.onRegisterSuccess();
       } else {
-        view?.onRegisterError('Pendaftaran mitra gagal');
+        view?.onRegisterError(
+          _authRepo.lastError ?? 'Pendaftaran mitra gagal',
+        );
       }
     } catch (_) {
       view?.hideLoading();

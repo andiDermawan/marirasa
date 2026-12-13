@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/data/seller_repository.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
-import 'package:ui_marirasa/screens/auth/driver_register_screen.dart';
 import 'package:ui_marirasa/screens/auth/login_screen.dart';
 import 'package:ui_marirasa/screens/profile/store_info_screen.dart';
 import 'package:ui_marirasa/screens/profile/operating_hours_screen.dart';
 import 'package:ui_marirasa/screens/profile/account_settings_screen.dart';
-import 'package:ui_marirasa/screens/customer/customer_main_screen.dart';
-import 'package:ui_marirasa/screens/driver/driver_main_screen.dart';
 import 'package:ui_marirasa/widgets/app_image.dart';
 
 import 'package:ui_marirasa/presenters/auth/logout_presenter.dart';
@@ -49,33 +46,6 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   @override
   void onSaveSuccess(String message) {}
-
-  @override
-  void onCustomerModeReady() {
-    if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const CustomerMainScreen()),
-    );
-  }
-
-  @override
-  void onDriverModeReady() {
-    if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const DriverMainScreen()),
-    );
-  }
-
-  @override
-  void onDriverRegistrationRequired() {
-    if (!mounted) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const DriverRegisterScreen()),
-    );
-  }
 
   @override
   void onLogoutComplete() {
@@ -221,6 +191,25 @@ class _ProfileScreenState extends State<ProfileScreen>
                             fontSize: 13,
                           ),
                         ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryLight.withValues(alpha: 0.25),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Text(
+                            'Mitra Toko',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -279,55 +268,6 @@ class _ProfileScreenState extends State<ProfileScreen>
               ),
             ),
             const SizedBox(height: 16),
-            // Switch to Customer Mode Button
-            ElevatedButton.icon(
-              onPressed: _presenter.switchToCustomerMode,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                minimumSize: const Size(double.infinity, 50),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(28),
-                ),
-              ),
-              icon: const Icon(
-                Icons.shopping_bag_outlined,
-                color: Colors.white,
-                size: 20,
-              ),
-              label: const Text(
-                'Beralih ke Mode Pelanggan',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: _presenter.switchToDriverMode,
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: AppColors.primary),
-                minimumSize: const Size(double.infinity, 50),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(28),
-                ),
-              ),
-              icon: const Icon(
-                Icons.delivery_dining_outlined,
-                color: AppColors.primary,
-                size: 20,
-              ),
-              label: const Text(
-                'Beralih ke Mode Kurir',
-                style: TextStyle(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
             // Logout button
             OutlinedButton.icon(
               onPressed: () {

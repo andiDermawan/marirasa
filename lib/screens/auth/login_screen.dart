@@ -47,9 +47,9 @@ class _LoginScreenState extends State<LoginScreen> implements LoginView {
   @override
   void onLoginSuccess(String role) {
     if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const CustomerMainScreen()),
+      (route) => false,
     );
   }
 

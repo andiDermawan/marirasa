@@ -3,8 +3,6 @@ import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/presenters/auth/logout_presenter.dart';
 import 'package:ui_marirasa/presenters/driver/driver_profile_presenter.dart';
 import 'package:ui_marirasa/screens/auth/login_screen.dart';
-import 'package:ui_marirasa/screens/customer/customer_main_screen.dart';
-import 'package:ui_marirasa/screens/dashboard/main_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_profile_edit_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/widgets/app_image.dart';
@@ -23,7 +21,6 @@ class _DriverProfileScreenState extends State<DriverProfileScreen>
   late final DriverProfilePresenter _presenter;
   late final LogoutPresenter _logoutPresenter;
   DriverProfileData? _profile;
-  bool _canUseSellerMode = false;
 
   @override
   void initState() {
@@ -41,35 +38,16 @@ class _DriverProfileScreenState extends State<DriverProfileScreen>
   }
 
   @override
-  void showProfile(DriverProfileData profile, {required bool canUseSellerMode}) {
+  void showProfile(DriverProfileData profile) {
     if (mounted) {
       setState(() {
         _profile = profile;
-        _canUseSellerMode = canUseSellerMode;
       });
     }
   }
 
   @override
   void onSaveSuccess(String message) {}
-
-  @override
-  void onCustomerModeReady() {
-    if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const CustomerMainScreen()),
-    );
-  }
-
-  @override
-  void onSellerModeReady() {
-    if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const MainScreen()),
-    );
-  }
 
   @override
   void onLogoutComplete() {
@@ -237,6 +215,25 @@ class _DriverProfileScreenState extends State<DriverProfileScreen>
                             fontWeight: FontWeight.w600,
                           ),
                         ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE0F2F1),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Text(
+                            'Kurir / Driver',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF00796B),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -347,58 +344,6 @@ class _DriverProfileScreenState extends State<DriverProfileScreen>
               ),
             ),
             const SizedBox(height: 16),
-
-            // Switch to Customer Mode
-            ElevatedButton.icon(
-              onPressed: _presenter.switchToCustomerMode,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                minimumSize: const Size(double.infinity, 50),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(28),
-                ),
-              ),
-              icon: const Icon(
-                Icons.shopping_bag_outlined,
-                color: Colors.white,
-                size: 20,
-              ),
-              label: const Text(
-                'Beralih ke Mode Pelanggan',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-            if (_canUseSellerMode) ...[
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: _presenter.switchToSellerMode,
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: AppColors.primary),
-                  minimumSize: const Size(double.infinity, 50),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                ),
-                icon: const Icon(
-                  Icons.storefront_outlined,
-                  color: AppColors.primary,
-                  size: 20,
-                ),
-                label: const Text(
-                  'Beralih ke Mode Seller',
-                  style: TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
 
             // Logout button
             OutlinedButton.icon(

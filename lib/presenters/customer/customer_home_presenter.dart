@@ -61,7 +61,7 @@ class CustomerHomePresenter extends BasePresenter<CustomerHomeView> {
   }
 
   Future<void> loadHomeData() async {
-    await _customerRepo.initialize();
+    await _customerRepo.activateForCurrentUser();
     final wallet = _customerRepo.getWalletInfo();
     view?.showWalletInfo(wallet);
     view?.showBanners(promoBanners, currentBannerIndex);
@@ -71,6 +71,8 @@ class CustomerHomePresenter extends BasePresenter<CustomerHomeView> {
       view?.showFeaturedStore(stores.first);
     }
   }
+
+  Future<bool> topUpBalance(double amount) => _customerRepo.topUpWallet(amount);
 
   void onBannerChanged(int index) {
     currentBannerIndex = index;

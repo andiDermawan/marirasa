@@ -40,7 +40,9 @@ class LoginPresenter extends BasePresenter<LoginView> {
         await CustomerRepository().activateForCurrentUser();
         view?.onLoginSuccess('customer');
       } else {
-        view?.onLoginError('Login gagal, periksa email & password');
+        view?.onLoginError(
+          _authRepo.lastError ?? 'Login gagal, periksa email & password',
+        );
       }
     } catch (e) {
       view?.hideLoading();

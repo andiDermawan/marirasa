@@ -47,9 +47,9 @@ class _SellerLoginScreenState extends State<SellerLoginScreen>
   @override
   void onLoginSuccess() {
     if (!mounted) return;
-    Navigator.pushReplacement(
-      context,
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const MainScreen()),
+      (route) => false,
     );
   }
 
@@ -81,7 +81,7 @@ class _SellerLoginScreenState extends State<SellerLoginScreen>
               );
             },
             child: const Text(
-              'Mode Pelanggan',
+              'Login Pelanggan',
               style: TextStyle(
                 color: AppColors.primary,
                 fontWeight: FontWeight.w700,

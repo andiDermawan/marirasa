@@ -51,7 +51,7 @@ class RegisterPresenter extends BasePresenter<RegisterView> {
         await CustomerRepository().activateForCurrentUser();
         view?.onRegisterSuccess();
       } else {
-        view?.onRegisterError('Pendaftaran gagal');
+        view?.onRegisterError(_authRepo.lastError ?? 'Pendaftaran gagal');
       }
     } catch (e) {
       view?.hideLoading();

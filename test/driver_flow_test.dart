@@ -12,9 +12,13 @@ import 'package:ui_marirasa/presenters/seller/update_menu_presenter.dart';
 import 'package:ui_marirasa/screens/auth/driver_login_screen.dart';
 import 'package:ui_marirasa/screens/auth/driver_register_screen.dart';
 import 'package:ui_marirasa/screens/auth/login_screen.dart';
+import 'package:ui_marirasa/screens/auth/register_screen.dart';
+import 'package:ui_marirasa/screens/customer/customer_profile_screen.dart';
+import 'package:ui_marirasa/screens/customer/delivery_checkout_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_delivery_detail_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_main_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_orders_screen.dart';
+import 'package:ui_marirasa/screens/profile/profile_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 
 class _MemoryLocalDatabaseBackend implements LocalDatabaseBackend {
@@ -67,33 +71,195 @@ void main() {
     });
 
     test(
-      'existing customer can register as driver and switch roles',
+      'strict single-role isolation blocks cross-role login, duplicate registration, and role switching',
       () async {
-        final loggedIn = await AuthRepository().loginCustomer(
+        // 1. Customer cannot login as Seller or Driver
+        expect(
+          await AuthRepository().loginSeller(
+            email: 'demo@email.com',
+            password: 'password123',
+          ),
+          isFalse,
+        );
+        expect(AuthRepository().lastError, contains('Pelanggan'));
+        expect(
+          await AuthRepository().loginDriver(
+            email: 'demo@email.com',
+            password: 'password123',
+          ),
+          isFalse,
+        );
+
+        // 2. Seller cannot login as Customer or Driver
+        expect(
+          await AuthRepository().loginCustomer(
+            email: 'seller@marirasa.id',
+            password: '12345678',
+          ),
+          isFalse,
+        );
+        expect(AuthRepository().lastError, contains('Mitra Toko'));
+        expect(
+          await AuthRepository().loginDriver(
+            email: 'seller@marirasa.id',
+            password: '12345678',
+          ),
+          isFalse,
+        );
+
+        // 3. Driver cannot login as Customer or Seller
+        expect(
+          await AuthRepository().loginCustomer(
+            email: 'driver@marirasa.id',
+            password: '12345678',
+          ),
+          isFalse,
+        );
+        expect(AuthRepository().lastError, contains('Kurir / Driver'));
+        expect(
+          await AuthRepository().loginSeller(
+            email: 'driver@marirasa.id',
+            password: '12345678',
+          ),
+          isFalse,
+        );
+
+        // 4. Duplicate email/phone across roles cannot register another role
+        expect(
+          await AuthRepository().registerDriver(
+            fullName: 'Andi Ulin',
+            email: 'demo@email.com',
+            phone: '089911223344',
+            vehicleType: 'Motor',
+            vehicleName: 'Yamaha NMAX',
+            plateNumber: 'DA 1234 XY',
+            password: 'password123',
+          ),
+          isFalse,
+        );
+        expect(
+          await AuthRepository().registerSeller(
+            storeName: 'Toko Duplikat',
+            ownerName: 'Ahmad',
+            email: 'baru@marirasa.id',
+            phone: '081234567899', // phone milik driver@marirasa.id
+            address: 'Jl. A. Yani',
+            password: 'password123',
+          ),
+          isFalse,
+        );
+
+        // 5. Role switching is strictly disallowed
+        expect(
+          await AuthRepository().loginCustomer(
+            email: 'demo@email.com',
+            password: 'password123',
+          ),
+          isTrue,
+        );
+        final customer = AuthRepository().currentUser!;
+        expect(customer.roles, const ['customer']);
+        expect(customer.canUseRole('seller'), isFalse);
+        expect(customer.canUseRole('driver'), isFalse);
+        expect(await AuthRepository().switchRole('seller'), isFalse);
+        expect(await AuthRepository().switchRole('driver'), isFalse);
+
+        // 6. Fresh registrations receive only their initial chosen role
+        expect(
+          await AuthRepository().registerSeller(
+            storeName: 'Dapur Baru',
+            ownerName: 'Siti',
+            email: 'siti.mitra@marirasa.id',
+            phone: '081111222333',
+            address: 'Jl. Ahmad Yani Km 35',
+            password: 'password123',
+          ),
+          isTrue,
+        );
+        expect(AuthRepository().currentUser!.role, 'seller');
+        expect(AuthRepository().currentUser!.roles, const ['seller']);
+        expect(await AuthRepository().switchRole('customer'), isFalse);
+
+        expect(
+          await AuthRepository().registerDriver(
+            fullName: 'Budi Kurir',
+            email: 'budi.kurir@marirasa.id',
+            phone: '082222333444',
+            vehicleType: 'Motor',
+            vehicleName: 'Honda Beat',
+            plateNumber: 'DA 5555 AB',
+            password: 'password123',
+          ),
+          isTrue,
+        );
+        expect(AuthRepository().currentUser!.role, 'driver');
+        expect(AuthRepository().currentUser!.roles, const ['driver']);
+        expect(await AuthRepository().switchRole('customer'), isFalse);
+      },
+    );
+
+    test(
+      'customer Saldoku balance deducts on order and blocks purchase when balance is insufficient',
+      () async {
+        await AuthRepository().loginCustomer(
           email: 'demo@email.com',
           password: 'password123',
         );
-        expect(loggedIn, isTrue);
+        await CustomerRepository().activateForCurrentUser();
 
-        final registered = await AuthRepository().registerDriver(
-          fullName: 'Andi Ulin',
-          email: 'demo@email.com',
-          phone: '081234567890',
-          vehicleType: 'Motor',
-          vehicleName: 'Yamaha NMAX',
-          plateNumber: 'DA 1234 XY',
-          password: 'password123',
+        final initialWallet = CustomerRepository().getWalletInfo();
+        expect(initialWallet.balance, 125000);
+
+        final store = (await CustomerRepository().getStoreById('s1'))!;
+        final ayam = (await CustomerRepository().getProductsForStore('s1'))
+            .firstWhere((p) => p.id == 'p1');
+
+        // 1. Purchase within balance succeeds and deducts exact total
+        await CustomerRepository().createOrder(
+          store: store,
+          item: ayam,
+          quantity: 2, // 2 x 35.000 = 70.000
+          address: 'Jl. A. Yani Km 33',
+          paymentMethod: 'Saldoku',
+          deliveryFee: 8000, // total = 78.000
         );
-        expect(registered, isTrue);
+        expect(CustomerRepository().getWalletInfo().balance, 47000);
 
-        final user = AuthRepository().currentUser!;
-        expect(user.role, 'driver');
-        expect(user.canUseRole('customer'), isTrue);
-        expect(user.canUseRole('driver'), isTrue);
+        // 2. Cart purchase exceeding remaining saldo (47.000) is blocked cleanly
+        CustomerRepository().clearCart();
+        CustomerRepository().addToCart(store, ayam, quantity: 2); // 70.000 + 8.000
+        await expectLater(
+          CustomerRepository().createOrderFromCart(
+            address: 'Jl. A. Yani Km 33',
+            paymentMethod: 'Saldoku',
+            deliveryFee: 8000,
+          ),
+          throwsA(isA<InsufficientWalletBalanceException>()),
+        );
+        expect(CustomerRepository().getWalletInfo().balance, 47000);
+        final activeAfterBlocked = await CustomerRepository().getActiveOrders();
+        expect(activeAfterBlocked.where((o) => o.storeName == store.name && o.totalPrice == 78000).length, 1);
 
-        final switchedBack = await AuthRepository().switchRole('customer');
-        expect(switchedBack, isTrue);
-        expect(AuthRepository().currentUser!.role, 'customer');
+        // 3. COD purchase works even when Saldoku < total without altering Saldoku
+        await CustomerRepository().createOrderFromCart(
+          address: 'Jl. A. Yani Km 33',
+          paymentMethod: 'COD',
+          deliveryFee: 8000,
+        );
+        expect(CustomerRepository().getWalletInfo().balance, 47000);
+
+        // 4. Top-up adds saldo so Saldoku purchase can succeed again
+        expect(await CustomerRepository().topUpWallet(50000), isTrue);
+        expect(CustomerRepository().getWalletInfo().balance, 97000);
+        await CustomerRepository().createOrder(
+          store: store,
+          item: ayam,
+          quantity: 1, // 35.000 + 8.000 = 43.000
+          address: 'Jl. A. Yani Km 33',
+          paymentMethod: 'Saldoku',
+          deliveryFee: 8000,
+        );
+        expect(CustomerRepository().getWalletInfo().balance, 54000);
       },
     );
 
@@ -789,7 +955,8 @@ void main() {
       await tester.tap(find.text('Profil'));
       await tester.pumpAndSettle();
       expect(find.text('Profil Kurir'), findsOneWidget);
-      expect(find.text('Beralih ke Mode Pelanggan'), findsOneWidget);
+      expect(find.text('Kurir / Driver'), findsOneWidget);
+      expect(find.textContaining('Beralih ke'), findsNothing);
     });
 
     testWidgets('DriverDeliveryDetailScreen renders route, status, and CTA', (
@@ -904,6 +1071,119 @@ void main() {
         await tester.tap(find.text('Masuk sebagai Kurir / Driver'));
         await tester.pumpAndSettle();
         expect(find.byType(DriverLoginScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'RegisterScreen lets user choose permanent role at initial registration',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          MaterialApp(theme: AppTheme.theme, home: const RegisterScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Pilih Peran Akun'), findsOneWidget);
+        expect(find.text('Pelanggan'), findsOneWidget);
+        expect(find.text('Mitra Toko'), findsOneWidget);
+        expect(find.text('Kurir'), findsOneWidget);
+        expect(find.text('Daftar sebagai Pelanggan'), findsOneWidget);
+
+        await tester.tap(find.text('Mitra Toko'));
+        await tester.pumpAndSettle();
+        expect(find.text('Nama Toko / Dapur'), findsOneWidget);
+        expect(find.text('Daftar sebagai Mitra Toko'), findsOneWidget);
+
+        await tester.tap(find.text('Kurir'));
+        await tester.pumpAndSettle();
+        expect(find.text('Nomor Plat Kendaraan'), findsOneWidget);
+        expect(find.text('Daftar sebagai Kurir'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Profile screens show single role badges and no cross-role switches',
+      (WidgetTester tester) async {
+        await AuthRepository().loginCustomer(
+          email: 'demo@email.com',
+          password: 'password123',
+        );
+        await CustomerRepository().activateForCurrentUser();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.theme,
+            home: const CustomerProfileScreen(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Pelanggan'), findsOneWidget);
+        expect(find.text('Rp125.000'), findsOneWidget);
+        expect(find.textContaining('Beralih ke'), findsNothing);
+
+        await AuthRepository().loginSeller(
+          email: 'seller@marirasa.id',
+          password: '12345678',
+        );
+        await SellerRepository().activateForCurrentSeller();
+
+        await tester.pumpWidget(
+          MaterialApp(theme: AppTheme.theme, home: const ProfileScreen()),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Mitra Toko'), findsOneWidget);
+        expect(find.textContaining('Beralih ke'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'DeliveryCheckoutScreen blocks insufficient Saldoku and deducts balance on valid purchase',
+      (WidgetTester tester) async {
+        await AuthRepository().loginCustomer(
+          email: 'demo@email.com',
+          password: 'password123',
+        );
+        await CustomerRepository().activateForCurrentUser();
+
+        final store = (await CustomerRepository().getStoreById('s1'))!;
+        final ayam = (await CustomerRepository().getProductsForStore('s1'))
+            .firstWhere((p) => p.id == 'p1');
+        // 4 x 35.000 + 8.000 = 148.000 > 125.000 saldo
+        CustomerRepository().addToCart(store, ayam, quantity: 4);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.theme,
+            home: DeliveryCheckoutScreen(store: store),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Saldo Tidak Cukup'), findsOneWidget);
+        expect(
+          find.textContaining('Saldo Saldoku Rp125.000 tidak cukup'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Saldo Tidak Cukup'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Saldo tidak cukup untuk membayar pesanan ini'),
+          findsOneWidget,
+        );
+        expect(CustomerRepository().getWalletInfo().balance, 125000);
+
+        // Top up so 148.000 becomes affordable
+        await CustomerRepository().topUpWallet(50000);
+        await tester.pumpAndSettle();
+        expect(find.text('Pesan Sekarang'), findsOneWidget);
+        expect(
+          find.textContaining('Saldo Saldoku: Rp175.000'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Pesan Sekarang'));
+        await tester.pumpAndSettle();
+        expect(CustomerRepository().getWalletInfo().balance, 27000);
       },
     );
   });
