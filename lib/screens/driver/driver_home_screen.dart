@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/presenters/driver/driver_home_presenter.dart';
+import 'package:ui_marirasa/screens/driver/driver_chat_room_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_delivery_detail_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/utils/formatters.dart';
@@ -535,16 +536,44 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
             delivery.customerAddress,
           ),
           const SizedBox(height: 14),
-          ElevatedButton.icon(
-            onPressed: () => openDeliveryDetail(delivery.orderId),
-            icon: const Icon(Icons.navigation_outlined, size: 18),
-            label: const Text('Lanjutkan Pengantaran'),
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(double.infinity, 44),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(22),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => openDeliveryDetail(delivery.orderId),
+                  icon: const Icon(Icons.navigation_outlined, size: 18),
+                  label: const Text('Lanjutkan Pengantaran'),
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          DriverChatRoomScreen(orderId: delivery.orderId),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.chat_bubble_outline, size: 16),
+                label: const Text('Chat'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: const BorderSide(color: AppColors.primary),
+                  minimumSize: const Size(0, 44),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

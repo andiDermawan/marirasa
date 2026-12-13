@@ -14,6 +14,8 @@ import 'package:ui_marirasa/screens/auth/login_screen.dart';
 import 'package:ui_marirasa/screens/auth/register_screen.dart';
 import 'package:ui_marirasa/screens/customer/customer_profile_screen.dart';
 import 'package:ui_marirasa/screens/customer/delivery_checkout_screen.dart';
+import 'package:ui_marirasa/screens/driver/driver_chat_room_screen.dart';
+import 'package:ui_marirasa/screens/driver/driver_chat_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_delivery_detail_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_main_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_orders_screen.dart';
@@ -930,7 +932,7 @@ void main() {
       },
     );
 
-    testWidgets('DriverMainScreen navigates across all 4 tabs cleanly', (
+    testWidgets('DriverMainScreen navigates across all 5 tabs cleanly', (
       WidgetTester tester,
     ) async {
       await AuthRepository().loginDriver(
@@ -950,6 +952,11 @@ void main() {
       await tester.tap(find.text('Pengantaran'));
       await tester.pumpAndSettle();
       expect(find.text('Daftar Pengantaran'), findsOneWidget);
+
+      await tester.tap(find.text('Pesan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pesan Kurir'), findsOneWidget);
+      expect(find.text('MR-908234'), findsWidgets);
 
       await tester.tap(find.text('Pendapatan'));
       await tester.pumpAndSettle();
@@ -1246,6 +1253,92 @@ void main() {
 
         final thread = await DriverRepository().getMessagesForOrder('MR-908234');
         expect(thread.last['message'], 'Tolong taruh di teras');
+      },
+    );
+
+    test(
+      'driver chat inbox tracks unread customer messages and clears on markOrderChatRead',
+      () async {
+        await AuthRepository().loginCustomer(
+          email: 'demo@email.com',
+          password: 'password123',
+        );
+        await CustomerRepository().activateForCurrentUser();
+        await CustomerRepository().addCustomerReply(
+          recipientName: 'Ahmad Kurir (Kurir)',
+          message: 'Apakah kurir sudah dekat?',
+          isCourier: true,
+          orderId: 'MR-908234',
+          driverId: 'driver_001',
+        );
+
+        await AuthRepository().loginDriver(
+          email: 'driver@marirasa.id',
+          password: '12345678',
+        );
+        await DriverRepository().activateForCurrentDriver();
+
+        expect(DriverRepository().getTotalUnreadChatCountSync(), 1);
+        final threads = await DriverRepository().getChatThreads();
+        final activeThread = threads.firstWhere((t) => t.orderId == 'MR-908234');
+        expect(activeThread.unreadCount, 1);
+        expect(activeThread.lastMessage, 'Apakah kurir sudah dekat?');
+
+        await DriverRepository().markOrderChatRead('MR-908234');
+        expect(DriverRepository().getTotalUnreadChatCountSync(), 0);
+        final updatedThreads = await DriverRepository().getChatThreads();
+        expect(
+          updatedThreads
+              .firstWhere((t) => t.orderId == 'MR-908234')
+              .unreadCount,
+          0,
+        );
+      },
+    );
+
+    testWidgets(
+      'DriverChatScreen opens DriverChatRoomScreen and sends message to customer',
+      (WidgetTester tester) async {
+        await AuthRepository().loginDriver(
+          email: 'driver@marirasa.id',
+          password: '12345678',
+        );
+        await DriverRepository().activateForCurrentDriver();
+
+        await tester.pumpWidget(
+          MaterialApp(theme: AppTheme.theme, home: const DriverChatScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Pesan Kurir'), findsOneWidget);
+        expect(find.text('Andi Ulin'), findsOneWidget);
+        await tester.tap(find.text('MR-908234'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(DriverChatRoomScreen), findsOneWidget);
+        await tester.enterText(
+          find.byType(TextField),
+          'Halo Andi, saya di depan pagar.',
+        );
+        await tester.tap(find.byTooltip('Kirim'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Halo Andi, saya di depan pagar.'), findsOneWidget);
+
+        await AuthRepository().loginCustomer(
+          email: 'demo@email.com',
+          password: 'password123',
+        );
+        await CustomerRepository().activateForCurrentUser();
+        final customerChats = await CustomerRepository().getChats();
+        expect(
+          customerChats.any(
+            (c) =>
+                c.orderId == 'MR-908234' &&
+                c.message == 'Halo Andi, saya di depan pagar.',
+          ),
+          isTrue,
+        );
       },
     );
   });

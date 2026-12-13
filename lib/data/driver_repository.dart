@@ -528,6 +528,94 @@ class DriverRepository {
     return getMessagesForOrderSync(orderId);
   }
 
+  String _formatChatTime(DateTime now) =>
+      '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+
+  int getTotalUnreadChatCountSync() {
+    var count = 0;
+    for (final entry in _orderChats.entries) {
+      final delivery = getDeliveryByOrderIdSync(entry.key);
+      if (delivery != null &&
+          delivery.assignedDriverId != null &&
+          delivery.assignedDriverId != _driverId) {
+        continue;
+      }
+      for (final msg in entry.value) {
+        if (msg['isCourier'] != true && msg['isReadByDriver'] == false) {
+          count++;
+        }
+      }
+    }
+    return count;
+  }
+
+  Future<void> markOrderChatRead(String orderId) async {
+    await initialize();
+    final messages = _orderChats[orderId];
+    if (messages == null || messages.isEmpty) return;
+
+    var changed = false;
+    for (final msg in messages) {
+      if (msg['isCourier'] != true && msg['isReadByDriver'] != true) {
+        msg['isReadByDriver'] = true;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    await _persistOrderChats();
+    chatNotifier.value++;
+  }
+
+  Future<List<DriverChatThreadModel>> getChatThreads() async {
+    await initialize();
+    final relevant = _deliveries.where((d) {
+      if (d.assignedDriverId != _driverId) return false;
+      final hasMessages = (_orderChats[d.orderId] ?? const []).isNotEmpty;
+      return d.status != 'Selesai' || hasMessages;
+    }).toList();
+
+    relevant.sort((a, b) {
+      final aMsgs = _orderChats[a.orderId] ?? const [];
+      final bMsgs = _orderChats[b.orderId] ?? const [];
+      final aUnread = aMsgs
+          .where((m) => m['isCourier'] != true && m['isReadByDriver'] == false)
+          .length;
+      final bUnread = bMsgs
+          .where((m) => m['isCourier'] != true && m['isReadByDriver'] == false)
+          .length;
+      if (aUnread != bUnread) return bUnread.compareTo(aUnread);
+
+      final aActive = a.status != 'Selesai' ? 1 : 0;
+      final bActive = b.status != 'Selesai' ? 1 : 0;
+      if (aActive != bActive) return bActive.compareTo(aActive);
+
+      final aHasMsg = aMsgs.isNotEmpty ? 1 : 0;
+      final bHasMsg = bMsgs.isNotEmpty ? 1 : 0;
+      if (aHasMsg != bHasMsg) return bHasMsg.compareTo(aHasMsg);
+
+      return b.createdAt.compareTo(a.createdAt);
+    });
+
+    return relevant.map((d) {
+      final messages = _orderChats[d.orderId] ?? const [];
+      final unread = messages
+          .where((m) => m['isCourier'] != true && m['isReadByDriver'] == false)
+          .length;
+      final last = messages.isEmpty ? null : messages.last;
+      return DriverChatThreadModel(
+        orderId: d.orderId,
+        customerName: d.customerName,
+        customerPhone: d.customerPhone,
+        storeName: d.storeName,
+        deliveryStatus: d.status,
+        lastMessage: last?['message']?.toString() ?? '',
+        lastTime: last?['time']?.toString() ?? d.orderTime,
+        unreadCount: unread,
+        messageCount: messages.length,
+      );
+    }).toList();
+  }
+
   Future<void> sendQuickMessageToCustomer({
     required String orderId,
     required String message,
@@ -540,7 +628,8 @@ class DriverRepository {
       'sender': '${_profile.name} (Kurir)',
       'message': text,
       'isCourier': true,
-      'time': 'Baru saja',
+      'isReadByDriver': true,
+      'time': _formatChatTime(DateTime.now()),
     });
     await _persistOrderChats();
     chatNotifier.value++;
@@ -588,7 +677,8 @@ class DriverRepository {
       'sender': customerName,
       'message': text,
       'isCourier': false,
-      'time': 'Baru saja',
+      'isReadByDriver': false,
+      'time': _formatChatTime(DateTime.now()),
     });
     await _persistOrderChats();
     chatNotifier.value++;

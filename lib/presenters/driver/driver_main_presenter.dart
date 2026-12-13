@@ -4,6 +4,7 @@ import 'package:ui_marirasa/presenters/base_presenter.dart';
 abstract class DriverMainView {
   void showSelectedTab(int index);
   void updateOrdersBadge(int count);
+  void updateChatBadge(int count);
 }
 
 class DriverMainPresenter extends BasePresenter<DriverMainView> {
@@ -14,6 +15,7 @@ class DriverMainPresenter extends BasePresenter<DriverMainView> {
     : _driverRepo = driverRepo ?? DriverRepository(),
       currentIndex = initialIndex {
     _driverRepo.deliveriesNotifier.addListener(_refreshBadge);
+    _driverRepo.chatNotifier.addListener(_refreshBadge);
   }
 
   Future<void> initialize() async {
@@ -25,6 +27,7 @@ class DriverMainPresenter extends BasePresenter<DriverMainView> {
     final available = await _driverRepo.getAvailableDeliveries();
     final active = await _driverRepo.getActiveDeliveries();
     view?.updateOrdersBadge(available.length + active.length);
+    view?.updateChatBadge(_driverRepo.getTotalUnreadChatCountSync());
   }
 
   void selectTab(int index) {
@@ -34,9 +37,12 @@ class DriverMainPresenter extends BasePresenter<DriverMainView> {
 
   void openOrders() => selectTab(1);
 
+  void openChat() => selectTab(2);
+
   @override
   void detachView() {
     _driverRepo.deliveriesNotifier.removeListener(_refreshBadge);
+    _driverRepo.chatNotifier.removeListener(_refreshBadge);
     super.detachView();
   }
 }

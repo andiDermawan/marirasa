@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ui_marirasa/data/driver_repository.dart';
 import 'package:ui_marirasa/presenters/customer/customer_chat_presenter.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/models/customer_models.dart';
@@ -257,6 +258,9 @@ class _CustomerChatScreenState extends State<CustomerChatScreen>
   void _openChatDetail(CustomerChatModel chat) {
     _presenter.markRead(chat.id);
     final replyCtrl = TextEditingController();
+    final hasOrderThread =
+        chat.isCourier && chat.orderId != null && chat.orderId!.isNotEmpty;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -304,7 +308,7 @@ class _CustomerChatScreenState extends State<CustomerChatScreen>
                           ),
                         ),
                         Text(
-                          chat.orderId != null && chat.orderId!.isNotEmpty
+                          hasOrderThread
                               ? '${chat.time} • #${chat.orderId}'
                               : chat.time,
                           style: const TextStyle(
@@ -318,22 +322,105 @@ class _CustomerChatScreenState extends State<CustomerChatScreen>
                 ],
               ),
               const SizedBox(height: 14),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  chat.message,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: AppColors.textDark,
-                    height: 1.4,
+              if (hasOrderThread)
+                ValueListenableBuilder<int>(
+                  valueListenable: DriverRepository().chatNotifier,
+                  builder: (_, _, _) {
+                    final thread = DriverRepository().getMessagesForOrderSync(
+                      chat.orderId!,
+                    );
+                    if (thread.isEmpty) {
+                      return Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.background,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          chat.message,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: AppColors.textDark,
+                            height: 1.4,
+                          ),
+                        ),
+                      );
+                    }
+                    return ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 240),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: thread.length,
+                        itemBuilder: (_, idx) {
+                          final msg = thread[idx];
+                          final isFromCustomer = msg['isCourier'] != true;
+                          return Align(
+                            alignment: isFromCustomer
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
+                            child: Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isFromCustomer
+                                    ? AppColors.primary
+                                    : AppColors.background,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: isFromCustomer
+                                    ? CrossAxisAlignment.end
+                                    : CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    msg['message']?.toString() ?? '',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: isFromCustomer
+                                          ? Colors.white
+                                          : AppColors.textDark,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    msg['time']?.toString() ?? '',
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      color: isFromCustomer
+                                          ? Colors.white70
+                                          : AppColors.textGrey,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    );
+                  },
+                )
+              else
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    chat.message,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: AppColors.textDark,
+                      height: 1.4,
+                    ),
                   ),
                 ),
-              ),
               if (chat.isCourier) ...[
                 const SizedBox(height: 14),
                 Row(
@@ -352,7 +439,7 @@ class _CustomerChatScreenState extends State<CustomerChatScreen>
                       onPressed: () async {
                         final text = replyCtrl.text.trim();
                         if (text.isEmpty) return;
-                        Navigator.pop(ctx);
+                        replyCtrl.clear();
                         await _presenter.replyToChat(chat, text);
                       },
                     ),

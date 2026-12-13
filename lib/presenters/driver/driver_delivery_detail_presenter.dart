@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:ui_marirasa/data/driver_repository.dart';
 import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/presenters/base_presenter.dart';
@@ -75,23 +74,6 @@ class DriverDeliveryDetailPresenter
       view?.showMessage('Pengantaran selesai! +Rp $fee ditambahkan ke saldo.');
       await loadDetail();
     }
-  }
-
-  ValueListenable<int> get chatListenable => _driverRepo.chatNotifier;
-
-  List<Map<String, dynamic>> getChatMessagesSync() =>
-      _driverRepo.getMessagesForOrderSync(orderId);
-
-  Future<List<Map<String, dynamic>>> loadChatMessages() =>
-      _driverRepo.getMessagesForOrder(orderId);
-
-  Future<void> sendMessage(String message) async {
-    if (message.trim().isEmpty) return;
-    await _driverRepo.sendQuickMessageToCustomer(
-      orderId: orderId,
-      message: message,
-    );
-    view?.showMessage('Pesan terkirim ke pelanggan');
   }
 
   @override

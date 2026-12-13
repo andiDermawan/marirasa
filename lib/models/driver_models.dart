@@ -249,6 +249,30 @@ class DriverEarningsReport {
   });
 }
 
+class DriverChatThreadModel {
+  final String orderId;
+  final String customerName;
+  final String customerPhone;
+  final String storeName;
+  final String deliveryStatus;
+  final String lastMessage;
+  final String lastTime;
+  final int unreadCount;
+  final int messageCount;
+
+  const DriverChatThreadModel({
+    required this.orderId,
+    required this.customerName,
+    required this.customerPhone,
+    required this.storeName,
+    required this.deliveryStatus,
+    required this.lastMessage,
+    required this.lastTime,
+    required this.unreadCount,
+    required this.messageCount,
+  });
+}
+
 List<DeliveryOrderModel> buildInitialMockDeliveries() {
   final now = DateTime.now();
   return [

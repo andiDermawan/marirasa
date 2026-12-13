@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/presenters/driver/driver_main_presenter.dart';
+import 'package:ui_marirasa/screens/driver/driver_chat_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_earnings_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_home_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_orders_screen.dart';
@@ -19,6 +20,7 @@ class _DriverMainScreenState extends State<DriverMainScreen>
     implements DriverMainView {
   late int _currentIndex;
   int _ordersBadgeCount = 0;
+  int _chatBadgeCount = 0;
   late final DriverMainPresenter _presenter;
   late final List<Widget> _screens;
 
@@ -31,6 +33,7 @@ class _DriverMainScreenState extends State<DriverMainScreen>
     _screens = [
       DriverHomeScreen(onNavigateToOrders: _presenter.openOrders),
       const DriverOrdersScreen(),
+      const DriverChatScreen(),
       const DriverEarningsScreen(),
       DriverProfileScreen(onNavigateToOrders: _presenter.openOrders),
     ];
@@ -54,6 +57,11 @@ class _DriverMainScreenState extends State<DriverMainScreen>
   }
 
   @override
+  void updateChatBadge(int count) {
+    if (mounted) setState(() => _chatBadgeCount = count);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: IndexedStack(index: _currentIndex, children: _screens),
@@ -72,36 +80,53 @@ class _DriverMainScreenState extends State<DriverMainScreen>
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _NavItem(
-                  icon: Icons.home_outlined,
-                  activeIcon: Icons.home,
-                  label: 'Beranda',
-                  isActive: _currentIndex == 0,
-                  onTap: () => _presenter.selectTab(0),
+                Expanded(
+                  child: _NavItem(
+                    icon: Icons.home_outlined,
+                    activeIcon: Icons.home,
+                    label: 'Beranda',
+                    isActive: _currentIndex == 0,
+                    onTap: () => _presenter.selectTab(0),
+                  ),
                 ),
-                _NavItem(
-                  icon: Icons.delivery_dining_outlined,
-                  activeIcon: Icons.delivery_dining,
-                  label: 'Pengantaran',
-                  isActive: _currentIndex == 1,
-                  onTap: () => _presenter.selectTab(1),
-                  badge: _ordersBadgeCount > 0 ? _ordersBadgeCount : null,
+                Expanded(
+                  child: _NavItem(
+                    icon: Icons.delivery_dining_outlined,
+                    activeIcon: Icons.delivery_dining,
+                    label: 'Pengantaran',
+                    isActive: _currentIndex == 1,
+                    onTap: () => _presenter.selectTab(1),
+                    badge: _ordersBadgeCount > 0 ? _ordersBadgeCount : null,
+                  ),
                 ),
-                _NavItem(
-                  icon: Icons.account_balance_wallet_outlined,
-                  activeIcon: Icons.account_balance_wallet,
-                  label: 'Pendapatan',
-                  isActive: _currentIndex == 2,
-                  onTap: () => _presenter.selectTab(2),
+                Expanded(
+                  child: _NavItem(
+                    icon: Icons.chat_bubble_outline,
+                    activeIcon: Icons.chat_bubble,
+                    label: 'Pesan',
+                    isActive: _currentIndex == 2,
+                    onTap: () => _presenter.selectTab(2),
+                    badge: _chatBadgeCount > 0 ? _chatBadgeCount : null,
+                  ),
                 ),
-                _NavItem(
-                  icon: Icons.person_outline,
-                  activeIcon: Icons.person,
-                  label: 'Profil',
-                  isActive: _currentIndex == 3,
-                  onTap: () => _presenter.selectTab(3),
+                Expanded(
+                  child: _NavItem(
+                    icon: Icons.account_balance_wallet_outlined,
+                    activeIcon: Icons.account_balance_wallet,
+                    label: 'Pendapatan',
+                    isActive: _currentIndex == 3,
+                    onTap: () => _presenter.selectTab(3),
+                  ),
+                ),
+                Expanded(
+                  child: _NavItem(
+                    icon: Icons.person_outline,
+                    activeIcon: Icons.person,
+                    label: 'Profil',
+                    isActive: _currentIndex == 4,
+                    onTap: () => _presenter.selectTab(4),
+                  ),
                 ),
               ],
             ),
@@ -134,60 +159,57 @@ class _NavItem extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
-      child: SizedBox(
-        width: 74,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(
-                  isActive ? activeIcon : icon,
-                  color: isActive ? AppColors.primary : AppColors.textGrey,
-                  size: 24,
-                ),
-                if (badge != null)
-                  Positioned(
-                    top: -4,
-                    right: -8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
-                      constraints: const BoxConstraints(
-                        minWidth: 16,
-                        minHeight: 16,
-                      ),
-                      decoration: const BoxDecoration(
-                        color: AppColors.primary,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Center(
-                        child: Text(
-                          '$badge',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 9,
-                            fontWeight: FontWeight.bold,
-                          ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Icon(
+                isActive ? activeIcon : icon,
+                color: isActive ? AppColors.primary : AppColors.textGrey,
+                size: 24,
+              ),
+              if (badge != null)
+                Positioned(
+                  top: -4,
+                  right: -8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    constraints: const BoxConstraints(
+                      minWidth: 16,
+                      minHeight: 16,
+                    ),
+                    decoration: const BoxDecoration(
+                      color: AppColors.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: Text(
+                        '$badge',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
                   ),
-              ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
+              color: isActive ? AppColors.primary : AppColors.textGrey,
             ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-                color: isActive ? AppColors.primary : AppColors.textGrey,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

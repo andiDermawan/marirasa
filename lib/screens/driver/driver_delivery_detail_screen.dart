@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/presenters/driver/driver_delivery_detail_presenter.dart';
+import 'package:ui_marirasa/screens/driver/driver_chat_room_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/utils/formatters.dart';
 import 'package:ui_marirasa/widgets/driver_complete_delivery_dialog.dart';
@@ -62,163 +63,13 @@ class _DriverDeliveryDetailScreenState
     );
   }
 
-  Future<void> _openQuickChatSheet() async {
-    await _presenter.loadChatMessages();
-    if (!mounted) return;
-    final msgCtrl = TextEditingController();
-    final presets = [
-      'Halo kak, saya menuju toko untuk mengambil pesanan.',
-      'Pesanan sudah saya ambil dan sedang dalam perjalanan.',
-      'Saya sudah sampai di depan alamat tujuan kak.',
-    ];
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+  void _openChatRoom() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DriverChatRoomScreen(orderId: widget.orderId),
       ),
-      builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            16,
-            20,
-            MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: ValueListenableBuilder<int>(
-            valueListenable: _presenter.chatListenable,
-            builder: (ctx, _, _) {
-              final messages = _presenter.getChatMessagesSync();
-              return SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Chat Pelanggan',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textDark,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (messages.isNotEmpty) ...[
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 180),
-                        child: ListView.builder(
-                          shrinkWrap: true,
-                          itemCount: messages.length,
-                          itemBuilder: (_, idx) {
-                            final msg = messages[idx];
-                            final isCourier = msg['isCourier'] == true;
-                            return Align(
-                              alignment: isCourier
-                                  ? Alignment.centerRight
-                                  : Alignment.centerLeft,
-                              child: Container(
-                                margin: const EdgeInsets.only(bottom: 8),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isCourier
-                                      ? AppColors.primaryLight.withValues(
-                                          alpha: 0.3,
-                                        )
-                                      : AppColors.background,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: isCourier
-                                      ? CrossAxisAlignment.end
-                                      : CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      msg['sender']?.toString() ?? '',
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.textGrey,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      msg['message']?.toString() ?? '',
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: AppColors.textDark,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      const Divider(color: AppColors.divider),
-                    ],
-                    ...presets.map(
-                      (preset) => Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: InkWell(
-                          onTap: () => _presenter.sendMessage(preset),
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: AppColors.background,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: AppColors.divider),
-                            ),
-                            child: Text(
-                              preset,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.textDark,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: msgCtrl,
-                            decoration: const InputDecoration(
-                              hintText: 'Tulis pesan khusus...',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton(
-                          icon: const Icon(Icons.send, color: AppColors.primary),
-                          onPressed: () {
-                            final text = msgCtrl.text.trim();
-                            if (text.isNotEmpty) {
-                              msgCtrl.clear();
-                              _presenter.sendMessage(text);
-                            }
-                          },
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        );
-      },
-    ).whenComplete(msgCtrl.dispose);
+    );
   }
 
   void _confirmCompleteDelivery(DeliveryOrderModel delivery) {
@@ -278,7 +129,7 @@ class _DriverDeliveryDetailScreenState
                 color: AppColors.primary,
               ),
               tooltip: 'Chat Pelanggan',
-              onPressed: _openQuickChatSheet,
+              onPressed: _openChatRoom,
             ),
         ],
       ),
