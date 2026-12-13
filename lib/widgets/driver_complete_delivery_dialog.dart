@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
+import 'package:ui_marirasa/utils/formatters.dart';
 
 /// Menampilkan dialog konfirmasi selesai pengantaran dengan verifikasi COD bila diperlukan.
 Future<void> showCompleteDeliveryDialog(
@@ -35,7 +36,7 @@ Future<void> showCompleteDeliveryDialog(
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    'Pastikan Anda sudah menerima pembayaran tunai sebesar Rp ${_formatPrice(delivery.orderTotal)}.',
+                    'Pastikan Anda sudah menerima pembayaran tunai sebesar Rp ${formatPrice(delivery.orderTotal)}.',
                     style: const TextStyle(
                       fontSize: 12,
                       color: Color(0xFFE65100),
@@ -91,14 +92,4 @@ Future<void> showCompleteDeliveryDialog(
       },
     ),
   ).whenComplete(noteCtrl.dispose);
-}
-
-String _formatPrice(double price) {
-  final formatted = price.toInt().toString();
-  final buffer = StringBuffer();
-  for (int i = 0; i < formatted.length; i++) {
-    if (i > 0 && (formatted.length - i) % 3 == 0) buffer.write('.');
-    buffer.write(formatted[i]);
-  }
-  return buffer.toString();
 }

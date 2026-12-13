@@ -1370,7 +1370,7 @@ class CustomerRepository {
   }
 
   Future<List<CustomerChatModel>> getChats() async {
-    await initialize();
+    await activateForCurrentUser();
     return List.from(_chats);
   }
 
@@ -1379,6 +1379,7 @@ class CustomerRepository {
     required String message,
     String? targetCustomerId,
     String? orderId,
+    String? driverId,
   }) async {
     await initialize();
     final targetOwnerId = await _resolveTargetCustomerOwnerId(
@@ -1393,6 +1394,8 @@ class CustomerRepository {
       avatarPath: 'assets/images/ahmad_kurir.png',
       isRead: false,
       isCourier: true,
+      orderId: orderId,
+      driverId: driverId,
     );
 
     if (targetOwnerId == _customerOwnerId) {
@@ -1468,6 +1471,8 @@ class CustomerRepository {
       isMerchant: current.isMerchant,
       isCourier: current.isCourier,
       isPromo: current.isPromo,
+      orderId: current.orderId,
+      driverId: current.driverId,
     );
     await _persistChats();
     chatsNotifier.value++;
@@ -1478,10 +1483,12 @@ class CustomerRepository {
     required String message,
     bool isCourier = false,
     bool isMerchant = false,
+    String? orderId,
+    String? driverId,
   }) async {
-    await initialize();
+    await activateForCurrentUser();
     final text = message.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || !isCourier) return;
     _chats.insert(
       0,
       CustomerChatModel(
@@ -1489,23 +1496,22 @@ class CustomerRepository {
         sender: recipientName,
         message: 'Anda: $text',
         time: 'Baru saja',
-        avatarPath: isCourier
-            ? 'assets/images/ahmad_kurir.png'
-            : 'assets/images/toko_avatar.png',
+        avatarPath: 'assets/images/ahmad_kurir.png',
         isRead: true,
-        isCourier: isCourier,
-        isMerchant: isMerchant,
+        isCourier: true,
+        orderId: orderId,
+        driverId: driverId,
       ),
     );
     await _persistChats();
     chatsNotifier.value++;
-    if (isCourier) {
-      final user = AuthRepository().currentUser;
-      await DriverRepository().addCustomerReplyForCourier(
-        customerName: user?.name ?? 'Pelanggan',
-        customerId: user?.id,
-        message: text,
-      );
-    }
+    final user = AuthRepository().currentUser;
+    await DriverRepository().addCustomerReplyForCourier(
+      customerName: user?.name ?? 'Pelanggan',
+      customerId: user?.id,
+      message: text,
+      orderId: orderId,
+      driverId: driverId,
+    );
   }
 }

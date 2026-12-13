@@ -3,6 +3,7 @@ import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/models/customer_models.dart';
 import 'package:ui_marirasa/presenters/customer/item_detail_presenter.dart';
 import 'package:ui_marirasa/screens/customer/delivery_checkout_screen.dart';
+import 'package:ui_marirasa/utils/formatters.dart';
 import 'package:ui_marirasa/widgets/app_image.dart';
 
 class ItemDetailScreen extends StatefulWidget {
@@ -143,7 +144,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Rp${_formatPrice(widget.product.price)}',
+                        'Rp${formatPrice(widget.product.price)}',
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
@@ -419,15 +420,5 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
         ],
       ),
     );
-  }
-
-  String _formatPrice(double price) {
-    final formatted = price.toInt().toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < formatted.length; i++) {
-      if (i > 0 && (formatted.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(formatted[i]);
-    }
-    return buffer.toString();
   }
 }

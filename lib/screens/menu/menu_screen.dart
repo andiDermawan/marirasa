@@ -5,6 +5,7 @@ import 'package:ui_marirasa/screens/menu/add_menu_screen.dart';
 import 'package:ui_marirasa/screens/menu/update_menu_screen.dart';
 import 'package:ui_marirasa/widgets/app_image.dart';
 import 'package:ui_marirasa/presenters/seller/menu_presenter.dart';
+import 'package:ui_marirasa/utils/formatters.dart';
 
 class MenuScreen extends StatefulWidget {
   const MenuScreen({super.key});
@@ -335,7 +336,7 @@ class _MenuCard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Rp${_formatPrice(menu.price)}',
+                      'Rp${formatPrice(menu.price)}',
                       style: const TextStyle(
                         color: AppColors.textDark,
                         fontSize: 12,
@@ -381,16 +382,6 @@ class _MenuCard extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  String _formatPrice(double price) {
-    final formatted = price.toInt().toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < formatted.length; i++) {
-      if (i > 0 && (formatted.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(formatted[i]);
-    }
-    return buffer.toString();
   }
 }
 

@@ -4,6 +4,7 @@ import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/models/customer_models.dart';
 import 'package:ui_marirasa/screens/customer/item_detail_screen.dart';
 import 'package:ui_marirasa/screens/customer/delivery_checkout_screen.dart';
+import 'package:ui_marirasa/utils/formatters.dart';
 import 'package:ui_marirasa/widgets/app_image.dart';
 
 class RestaurantDetailScreen extends StatefulWidget {
@@ -532,7 +533,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
                       ),
                       const SizedBox(width: 12),
                       Text(
-                        'Rp${_formatPrice(_cartTotal)}',
+                        'Rp${formatPrice(_cartTotal)}',
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 16,
@@ -776,7 +777,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    'Rp${_formatPrice(product.price)}',
+                    'Rp${formatPrice(product.price)}',
                     style: const TextStyle(
                       color: AppColors.textDark,
                       fontWeight: FontWeight.w700,
@@ -942,7 +943,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
                   Row(
                     children: [
                       Text(
-                        'Rp${_formatPrice(product.price)}',
+                        'Rp${formatPrice(product.price)}',
                         style: const TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 13,
@@ -951,7 +952,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
                       if (product.originalPrice != null) ...[
                         const SizedBox(width: 6),
                         Text(
-                          'Rp${_formatPrice(product.originalPrice!)}',
+                          'Rp${formatPrice(product.originalPrice!)}',
                           style: const TextStyle(
                             decoration: TextDecoration.lineThrough,
                             color: AppColors.textLight,
@@ -1038,15 +1039,5 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
         ),
       ),
     );
-  }
-
-  String _formatPrice(double price) {
-    final formatted = price.toInt().toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < formatted.length; i++) {
-      if (i > 0 && (formatted.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(formatted[i]);
-    }
-    return buffer.toString();
   }
 }

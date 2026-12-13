@@ -10,7 +10,6 @@ import 'package:ui_marirasa/main.dart';
 import 'package:ui_marirasa/models/customer_models.dart';
 import 'package:ui_marirasa/presenters/seller/update_menu_presenter.dart';
 import 'package:ui_marirasa/screens/auth/driver_login_screen.dart';
-import 'package:ui_marirasa/screens/auth/driver_register_screen.dart';
 import 'package:ui_marirasa/screens/auth/login_screen.dart';
 import 'package:ui_marirasa/screens/auth/register_screen.dart';
 import 'package:ui_marirasa/screens/customer/customer_profile_screen.dart';
@@ -20,6 +19,7 @@ import 'package:ui_marirasa/screens/driver/driver_main_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_orders_screen.dart';
 import 'package:ui_marirasa/screens/profile/profile_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
+import 'package:ui_marirasa/utils/formatters.dart';
 
 class _MemoryLocalDatabaseBackend implements LocalDatabaseBackend {
   final Map<String, String> _storage = {};
@@ -911,20 +911,24 @@ void main() {
       expect(find.text('Daftar Jadi Kurir'), findsOneWidget);
     });
 
-    testWidgets('DriverRegisterScreen renders vehicle options and fields', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(theme: AppTheme.theme, home: const DriverRegisterScreen()),
-      );
-      await tester.pumpAndSettle();
+    testWidgets(
+      'RegisterScreen initialRole driver renders vehicle options and fields',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.theme,
+            home: const RegisterScreen(initialRole: 'driver'),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Daftar Jadi Kurir'), findsOneWidget);
-      expect(find.text('Jenis Kendaraan'), findsOneWidget);
-      expect(find.text('Motor'), findsOneWidget);
-      expect(find.text('Mobil'), findsOneWidget);
-      expect(find.text('Daftar Sekarang'), findsOneWidget);
-    });
+        expect(find.text('Jenis Kendaraan'), findsOneWidget);
+        expect(find.text('Motor'), findsOneWidget);
+        expect(find.text('Mobil'), findsOneWidget);
+        expect(find.text('Nomor Plat Kendaraan'), findsOneWidget);
+        expect(find.text('Daftar sebagai Kurir'), findsOneWidget);
+      },
+    );
 
     testWidgets('DriverMainScreen navigates across all 4 tabs cleanly', (
       WidgetTester tester,
@@ -1147,7 +1151,7 @@ void main() {
         final store = (await CustomerRepository().getStoreById('s1'))!;
         final ayam = (await CustomerRepository().getProductsForStore('s1'))
             .firstWhere((p) => p.id == 'p1');
-        // 4 x 35.000 + 8.000 = 148.000 > 125.000 saldo
+        // 4 x 35.000 (s1 has Pengiriman gratis) = 140.000 > 125.000 saldo
         CustomerRepository().addToCart(store, ayam, quantity: 4);
 
         await tester.pumpWidget(
@@ -1190,7 +1194,58 @@ void main() {
         await tester.tap(find.text('Pesan Sekarang'));
         await tester.pump(const Duration(seconds: 3));
         await tester.pumpAndSettle();
-        expect(CustomerRepository().getWalletInfo().balance, 27000);
+        expect(CustomerRepository().getWalletInfo().balance, 35000);
+      },
+    );
+
+    test('formatPrice formats positive, zero, and negative amounts', () {
+      expect(formatPrice(0), '0');
+      expect(formatPrice(125000), '125.000');
+      expect(formatPrice(1500000), '1.500.000');
+      expect(formatPrice(-20000), '-20.000');
+    });
+
+    test(
+      'customer-driver chat routes by exact orderId and leaves merchant replies disconnected',
+      () async {
+        await AuthRepository().loginDriver(
+          email: 'driver@marirasa.id',
+          password: '12345678',
+        );
+        await DriverRepository().activateForCurrentDriver();
+        await DriverRepository().sendQuickMessageToCustomer(
+          orderId: 'MR-908234',
+          message: 'Pesanan MR-908234 segera diantar',
+        );
+
+        await AuthRepository().loginCustomer(
+          email: 'demo@email.com',
+          password: 'password123',
+        );
+        await CustomerRepository().activateForCurrentUser();
+        final chats = await CustomerRepository().getChats();
+        final courierMsg = chats.firstWhere((c) => c.orderId == 'MR-908234');
+        expect(courierMsg.driverId, 'driver_001');
+
+        await CustomerRepository().addCustomerReply(
+          recipientName: courierMsg.sender,
+          message: 'Tolong taruh di teras',
+          isCourier: true,
+          orderId: courierMsg.orderId,
+          driverId: courierMsg.driverId,
+        );
+
+        // Merchant replies do not enqueue into courier or seller threads
+        final countBeforeMerchant = (await CustomerRepository().getChats()).length;
+        await CustomerRepository().addCustomerReply(
+          recipientName: 'Tumbas Segar',
+          message: 'Halo toko',
+          isMerchant: true,
+        );
+        expect((await CustomerRepository().getChats()).length, countBeforeMerchant);
+
+        final thread = await DriverRepository().getMessagesForOrder('MR-908234');
+        expect(thread.last['message'], 'Tolong taruh di teras');
       },
     );
   });

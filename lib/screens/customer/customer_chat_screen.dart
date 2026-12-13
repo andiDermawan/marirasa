@@ -214,7 +214,7 @@ class _CustomerChatScreenState extends State<CustomerChatScreen>
                 const SizedBox(height: 4),
                 Row(
                   children: [
-                    if (!chat.isRead && chat.isMerchant && chat.id == 'c3')
+                    if (chat.isCourier && !chat.isRead)
                       const Padding(
                         padding: EdgeInsets.only(right: 4),
                         child: Icon(Icons.done_all, color: AppColors.textGrey, size: 14),
@@ -304,7 +304,9 @@ class _CustomerChatScreenState extends State<CustomerChatScreen>
                           ),
                         ),
                         Text(
-                          chat.time,
+                          chat.orderId != null && chat.orderId!.isNotEmpty
+                              ? '${chat.time} • #${chat.orderId}'
+                              : chat.time,
                           style: const TextStyle(
                             fontSize: 11,
                             color: AppColors.textGrey,
@@ -332,7 +334,7 @@ class _CustomerChatScreenState extends State<CustomerChatScreen>
                   ),
                 ),
               ),
-              if (!chat.isPromo) ...[
+              if (chat.isCourier) ...[
                 const SizedBox(height: 14),
                 Row(
                   children: [
@@ -340,7 +342,7 @@ class _CustomerChatScreenState extends State<CustomerChatScreen>
                       child: TextField(
                         controller: replyCtrl,
                         decoration: const InputDecoration(
-                          hintText: 'Tulis balasan...',
+                          hintText: 'Tulis balasan ke kurir...',
                         ),
                       ),
                     ),
@@ -355,6 +357,16 @@ class _CustomerChatScreenState extends State<CustomerChatScreen>
                       },
                     ),
                   ],
+                ),
+              ] else if (chat.isMerchant) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Pesan otomatis dari toko. Fitur chat langsung dengan Mitra Toko belum tersedia.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textGrey,
+                    fontStyle: FontStyle.italic,
+                  ),
                 ),
               ],
             ],

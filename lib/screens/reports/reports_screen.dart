@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:ui_marirasa/models/models.dart';
 import 'package:ui_marirasa/presenters/seller/reports_presenter.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
+import 'package:ui_marirasa/utils/formatters.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -137,7 +138,7 @@ class _ReportsScreenState extends State<ReportsScreen> implements ReportsView {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Saldo dapat dicairkan: Rp ${_formatPrice(_withdrawableBalance)}',
+                  'Saldo dapat dicairkan: Rp ${formatPrice(_withdrawableBalance)}',
                   style: const TextStyle(
                     fontSize: 13,
                     color: AppColors.textGrey,
@@ -313,7 +314,7 @@ class _ReportsScreenState extends State<ReportsScreen> implements ReportsView {
                         Row(
                           children: [
                             Text(
-                              'Rp ${_formatPrice(_report?.totalRevenue ?? 4500000)}',
+                              'Rp ${formatPrice(_report?.totalRevenue ?? 4500000)}',
                               style: const TextStyle(
                                 fontSize: 26,
                                 fontWeight: FontWeight.w800,
@@ -369,7 +370,7 @@ class _ReportsScreenState extends State<ReportsScreen> implements ReportsView {
                       Expanded(
                         child: _buildStatBox(
                           'Rata-rata Pesanan',
-                          'Rp ${_formatPrice(_report?.avgOrderValue ?? 31690)}',
+                          'Rp ${formatPrice(_report?.avgOrderValue ?? 31690)}',
                         ),
                       ),
                     ],
@@ -496,7 +497,7 @@ class _ReportsScreenState extends State<ReportsScreen> implements ReportsView {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'Rp ${_formatPrice(_withdrawableBalance)}',
+                                    'Rp ${formatPrice(_withdrawableBalance)}',
                                     style: const TextStyle(
                                       fontSize: 20,
                                       fontWeight: FontWeight.w800,
@@ -547,7 +548,7 @@ class _ReportsScreenState extends State<ReportsScreen> implements ReportsView {
                                     ),
                                   ),
                                   Text(
-                                    '-Rp ${_formatPrice((p['amount'] as num?)?.toDouble() ?? 0)}',
+                                    '-Rp ${formatPrice((p['amount'] as num?)?.toDouble() ?? 0)}',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
@@ -652,7 +653,7 @@ class _ReportsScreenState extends State<ReportsScreen> implements ReportsView {
                   ),
                 ),
                 Text(
-                  'Rp ${_formatPrice(item.price)}',
+                  'Rp ${formatPrice(item.price)}',
                   style: const TextStyle(
                     color: AppColors.textGrey,
                     fontSize: 12,
@@ -681,16 +682,6 @@ class _ReportsScreenState extends State<ReportsScreen> implements ReportsView {
         ],
       ),
     );
-  }
-
-  String _formatPrice(double price) {
-    final formatted = price.toInt().toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < formatted.length; i++) {
-      if (i > 0 && (formatted.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(formatted[i]);
-    }
-    return buffer.toString();
   }
 }
 

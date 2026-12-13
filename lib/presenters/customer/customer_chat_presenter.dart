@@ -45,11 +45,13 @@ class CustomerChatPresenter extends BasePresenter<CustomerChatView> {
   }
 
   Future<void> replyToChat(CustomerChatModel chat, String text) async {
+    if (!chat.isCourier) return;
     await _customerRepo.addCustomerReply(
       recipientName: chat.sender,
       message: text,
-      isCourier: chat.isCourier,
-      isMerchant: chat.isMerchant,
+      isCourier: true,
+      orderId: chat.orderId,
+      driverId: chat.driverId,
     );
   }
 

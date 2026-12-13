@@ -549,6 +549,7 @@ class DriverRepository {
       message: text,
       targetCustomerId: delivery?.customerId,
       orderId: orderId,
+      driverId: delivery?.assignedDriverId ?? _driverId,
     );
   }
 
@@ -557,6 +558,7 @@ class DriverRepository {
     required String message,
     String? customerId,
     String? orderId,
+    String? driverId,
   }) async {
     await initialize();
     final text = message.trim();
@@ -569,7 +571,10 @@ class DriverRepository {
             d.status != 'Selesai' &&
             (customerId == null ||
                 customerId.isEmpty ||
-                d.customerId == customerId),
+                d.customerId == customerId) &&
+            (driverId == null ||
+                driverId.isEmpty ||
+                d.assignedDriverId == driverId),
       );
       if (activeMatches.isNotEmpty) {
         resolvedOrderId = activeMatches.first.orderId;

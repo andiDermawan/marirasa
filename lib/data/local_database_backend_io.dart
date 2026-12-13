@@ -190,6 +190,8 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
         is_merchant INTEGER NOT NULL DEFAULT 0,
         is_courier INTEGER NOT NULL DEFAULT 0,
         is_promo INTEGER NOT NULL DEFAULT 0,
+        order_id TEXT,
+        driver_id TEXT,
         position INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY(customer_id, id)
       )''',
@@ -247,6 +249,13 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
       SELECT id, role FROM users
       WHERE is_placeholder = 0
     ''');
+    final chatColumns = await db.rawQuery('PRAGMA table_info(chat_messages)');
+    if (!chatColumns.any((column) => column['name'] == 'order_id')) {
+      await db.execute('ALTER TABLE chat_messages ADD COLUMN order_id TEXT');
+    }
+    if (!chatColumns.any((column) => column['name'] == 'driver_id')) {
+      await db.execute('ALTER TABLE chat_messages ADD COLUMN driver_id TEXT');
+    }
     await db.execute('''
       DELETE FROM user_roles
       WHERE EXISTS (
@@ -1615,6 +1624,8 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
         'is_merchant': _boolInt(chat['isMerchant']),
         'is_courier': _boolInt(chat['isCourier']),
         'is_promo': _boolInt(chat['isPromo']),
+        'order_id': chat['orderId']?.toString(),
+        'driver_id': chat['driverId']?.toString(),
         'position': i,
       });
     }
@@ -1630,6 +1641,8 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
     'isMerchant': row['is_merchant'] == 1,
     'isCourier': row['is_courier'] == 1,
     'isPromo': row['is_promo'] == 1,
+    'orderId': ?row['order_id'],
+    'driverId': ?row['driver_id'],
   };
 
   Future<void> _writeWallet(

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
-import 'package:ui_marirasa/screens/auth/seller_register_screen.dart';
+import 'package:ui_marirasa/screens/auth/register_screen.dart';
 import 'package:ui_marirasa/screens/auth/login_screen.dart';
 import 'package:ui_marirasa/screens/dashboard/main_screen.dart';
 import 'package:ui_marirasa/presenters/auth/seller_login_presenter.dart';
@@ -310,7 +310,7 @@ class _SellerLoginScreenState extends State<SellerLoginScreen>
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => const SellerRegisterScreen(),
+                      builder: (_) => const RegisterScreen(initialRole: 'seller'),
                     ),
                   );
                 },

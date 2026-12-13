@@ -3,7 +3,9 @@ import 'package:ui_marirasa/presenters/customer/delivery_checkout_presenter.dart
 import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/models/customer_models.dart';
 import 'package:ui_marirasa/screens/customer/order_processing_screen.dart';
+import 'package:ui_marirasa/utils/formatters.dart';
 import 'package:ui_marirasa/widgets/app_image.dart';
+import 'package:ui_marirasa/widgets/top_up_wallet_dialog.dart';
 
 class DeliveryCheckoutScreen extends StatefulWidget {
   final StoreModel store;
@@ -190,7 +192,7 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                             PopupMenuItem(
                               value: 'Saldoku',
                               child: Text(
-                                'Saldoku (Saldo: Rp${_formatPrice(_availableBalance)})',
+                                'Saldoku (Saldo: Rp${formatPrice(_availableBalance)})',
                               ),
                             ),
                             PopupMenuItem(
@@ -252,7 +254,7 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                         ),
                         const SizedBox(width: 10),
                         Text(
-                          'Rp${_formatPrice(_total)}',
+                          'Rp${formatPrice(_total)}',
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
@@ -280,7 +282,7 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                             children: [
                               Expanded(
                                 child: Text(
-                                  'Saldo Saldoku Rp${_formatPrice(_availableBalance)} tidak cukup (kurang Rp${_formatPrice(shortfall)})',
+                                  'Saldo Saldoku Rp${formatPrice(_availableBalance)} tidak cukup (kurang Rp${formatPrice(shortfall)})',
                                   style: const TextStyle(
                                     color: Color(0xFFD32F2F),
                                     fontSize: 11,
@@ -290,7 +292,17 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                               ),
                               const SizedBox(width: 8),
                               GestureDetector(
-                                onTap: () => _showTopUpDialog(shortfall),
+                                onTap: () => showTopUpWalletDialog(
+                                  context,
+                                  currentBalance: _availableBalance,
+                                  initialAmount: shortfall > 0
+                                      ? ((shortfall / 10000).ceil() * 10000)
+                                            .clamp(25000, 1000000)
+                                            .toDouble()
+                                      : 50000,
+                                  showPresets: false,
+                                  onTopUp: _presenter.topUpBalance,
+                                ),
                                 child: const Text(
                                   'Isi Saldo',
                                   style: TextStyle(
@@ -308,7 +320,7 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                           return Align(
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              'Koin ($_availableCoins) tidak cukup untuk membayar Rp${_formatPrice(_total)}',
+                              'Koin ($_availableCoins) tidak cukup untuk membayar Rp${formatPrice(_total)}',
                               style: const TextStyle(
                                 color: Color(0xFFD32F2F),
                                 fontSize: 11,
@@ -321,7 +333,7 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                           return Align(
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              'Saldo Saldoku: Rp${_formatPrice(_availableBalance)} • Sisa setelah bayar: Rp${_formatPrice(_availableBalance - _total)}',
+                              'Saldo Saldoku: Rp${formatPrice(_availableBalance)} • Sisa setelah bayar: Rp${formatPrice(_availableBalance - _total)}',
                               style: const TextStyle(
                                 color: Color(0xFF2E7D32),
                                 fontSize: 11,
@@ -334,7 +346,7 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                           alignment: Alignment.centerLeft,
                           child: Text(
                             _presenter.hasFreeShipping
-                                ? 'Kamu hemat Rp${_formatPrice(_presenter.baseShippingFee)}'
+                                ? 'Kamu hemat Rp${formatPrice(_presenter.baseShippingFee)}'
                                 : 'Biaya antar jarak ${widget.store.distanceKm.toStringAsFixed(1)} km',
                             style: const TextStyle(
                               color: AppColors.primary,
@@ -522,8 +534,8 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                 const SizedBox(height: 4),
                 Text(
                   _presenter.hasFreeShipping
-                      ? 'Gratis ongkir (normal Rp${_formatPrice(_presenter.baseShippingFee)}) • Diantar dalam ${widget.store.deliveryTimeMinutes} min'
-                      : 'Est. biaya pengiriman Rp${_formatPrice(_presenter.baseShippingFee)} • Diantar dalam ${widget.store.deliveryTimeMinutes} min',
+                      ? 'Gratis ongkir (normal Rp${formatPrice(_presenter.baseShippingFee)}) • Diantar dalam ${widget.store.deliveryTimeMinutes} min'
+                      : 'Est. biaya pengiriman Rp${formatPrice(_presenter.baseShippingFee)} • Diantar dalam ${widget.store.deliveryTimeMinutes} min',
                   style: const TextStyle(
                     color: AppColors.textGrey,
                     fontSize: 11,
@@ -903,7 +915,7 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Rp${_formatPrice(cartItem.product.price)}',
+                  'Rp${formatPrice(cartItem.product.price)}',
                   style: const TextStyle(
                     color: AppColors.textDark,
                     fontWeight: FontWeight.w600,
@@ -1034,7 +1046,7 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Rp${_formatPrice(product.price)}',
+                      'Rp${formatPrice(product.price)}',
                       style: const TextStyle(
                         fontSize: 10,
                         color: AppColors.textGrey,
@@ -1158,7 +1170,7 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                 style: TextStyle(fontSize: 13, color: AppColors.textDark),
               ),
               Text(
-                'Rp${_formatPrice(_subtotal)}',
+                'Rp${formatPrice(_subtotal)}',
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -1178,7 +1190,7 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                 children: [
                   if (_shippingFee == 0) ...[
                     Text(
-                      'Rp${_formatPrice(_presenter.baseShippingFee)}',
+                      'Rp${formatPrice(_presenter.baseShippingFee)}',
                       style: const TextStyle(
                         decoration: TextDecoration.lineThrough,
                         color: AppColors.textLight,
@@ -1196,7 +1208,7 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                     ),
                   ] else ...[
                     Text(
-                      'Rp${_formatPrice(_shippingFee)}',
+                      'Rp${formatPrice(_shippingFee)}',
                       style: const TextStyle(
                         color: AppColors.textDark,
                         fontSize: 13,
@@ -1223,7 +1235,7 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
                 ),
               ),
               Text(
-                'Rp${_formatPrice(_total)}',
+                'Rp${formatPrice(_total)}',
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
@@ -1312,74 +1324,6 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
     );
   }
 
-  void _showTopUpDialog(double suggestedShortfall) {
-    final defaultNominal = suggestedShortfall > 0
-        ? ((suggestedShortfall / 10000).ceil() * 10000).clamp(25000, 1000000)
-        : 50000;
-    final controller = TextEditingController(text: defaultNominal.toString());
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Isi Saldo Saldoku',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Saldo saat ini: Rp${_formatPrice(_availableBalance)}',
-              style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Nominal Top Up',
-                prefixText: 'Rp ',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final raw = controller.text.replaceAll(RegExp(r'[^0-9]'), '');
-              final amount = double.tryParse(raw) ?? 0;
-              if (amount <= 0) return;
-              final ok = await _presenter.topUpBalance(amount);
-              if (!mounted || !ctx.mounted) return;
-              Navigator.pop(ctx);
-              if (ok) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Saldo Saldoku bertambah Rp${_formatPrice(amount)}',
-                    ),
-                    backgroundColor: AppColors.green,
-                  ),
-                );
-              }
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-            child: const Text(
-              'Isi Saldo',
-              style: TextStyle(color: Colors.white),
-            ),
-          ),
-        ],
-      ),
-    ).whenComplete(controller.dispose);
-  }
-
   void _showDeliveryNotesDialog() {
     final controller = TextEditingController(text: _deliveryNotes);
     showDialog(
@@ -1431,15 +1375,5 @@ class _DeliveryCheckoutScreenState extends State<DeliveryCheckoutScreen>
         ),
       ),
     );
-  }
-
-  String _formatPrice(double price) {
-    final formatted = price.toInt().toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < formatted.length; i++) {
-      if (i > 0 && (formatted.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(formatted[i]);
-    }
-    return buffer.toString();
   }
 }

@@ -105,6 +105,8 @@ class CustomerChatModel {
   final bool isMerchant;
   final bool isCourier;
   final bool isPromo;
+  final String? orderId;
+  final String? driverId;
 
   CustomerChatModel({
     required this.id,
@@ -116,6 +118,8 @@ class CustomerChatModel {
     this.isMerchant = false,
     this.isCourier = false,
     this.isPromo = false,
+    this.orderId,
+    this.driverId,
   });
 }
 

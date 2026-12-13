@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/presenters/driver/driver_earnings_presenter.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
+import 'package:ui_marirasa/utils/formatters.dart';
 
 class DriverEarningsScreen extends StatefulWidget {
   const DriverEarningsScreen({super.key});
@@ -105,7 +106,7 @@ class _DriverEarningsScreenState extends State<DriverEarningsScreen>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Saldo tersedia: Rp ${_formatPrice(balance)}',
+                  'Saldo tersedia: Rp ${formatPrice(balance)}',
                   style: const TextStyle(
                     fontSize: 13,
                     color: AppColors.textGrey,
@@ -237,7 +238,7 @@ class _DriverEarningsScreenState extends State<DriverEarningsScreen>
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                'Rp ${_formatPrice(report?.walletBalance ?? 0)}',
+                                'Rp ${formatPrice(report?.walletBalance ?? 0)}',
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 26,
@@ -325,14 +326,14 @@ class _DriverEarningsScreenState extends State<DriverEarningsScreen>
                       Expanded(
                         child: _buildStatBox(
                           'Pendapatan ($_selectedPeriod)',
-                          'Rp ${_formatPrice(report?.totalEarnings ?? 0)}',
+                          'Rp ${formatPrice(report?.totalEarnings ?? 0)}',
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: _buildStatBox(
                           'Total Trip / Rata-rata',
-                          '${report?.totalTrips ?? 0}x • Rp ${_formatPrice(report?.avgEarningsPerTrip ?? 0)}',
+                          '${report?.totalTrips ?? 0}x • Rp ${formatPrice(report?.avgEarningsPerTrip ?? 0)}',
                         ),
                       ),
                     ],
@@ -512,7 +513,7 @@ class _DriverEarningsScreenState extends State<DriverEarningsScreen>
             ),
           ),
           Text(
-            '${isOut ? '-' : '+'}Rp ${_formatPrice(amountAbs)}',
+            '${isOut ? '-' : '+'}Rp ${formatPrice(amountAbs)}',
             style: TextStyle(
               fontWeight: FontWeight.w800,
               fontSize: 14,
@@ -522,16 +523,6 @@ class _DriverEarningsScreenState extends State<DriverEarningsScreen>
         ],
       ),
     );
-  }
-
-  String _formatPrice(double price) {
-    final formatted = price.toInt().toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < formatted.length; i++) {
-      if (i > 0 && (formatted.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(formatted[i]);
-    }
-    return buffer.toString();
   }
 }
 

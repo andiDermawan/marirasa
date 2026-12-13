@@ -3,6 +3,7 @@ import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/presenters/driver/driver_orders_presenter.dart';
 import 'package:ui_marirasa/screens/driver/driver_delivery_detail_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
+import 'package:ui_marirasa/utils/formatters.dart';
 import 'package:ui_marirasa/widgets/driver_complete_delivery_dialog.dart';
 
 class DriverOrdersScreen extends StatefulWidget {
@@ -373,7 +374,7 @@ class _DriverOrderCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        'Ongkir +Rp ${_formatPrice(delivery.deliveryFee)}',
+                        'Ongkir +Rp ${formatPrice(delivery.deliveryFee)}',
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 12,
@@ -382,7 +383,7 @@ class _DriverOrderCard extends StatelessWidget {
                       ),
                       Text(
                         delivery.isCod
-                            ? 'COD Rp ${_formatPrice(delivery.orderTotal)}'
+                            ? 'COD Rp ${formatPrice(delivery.orderTotal)}'
                             : delivery.paymentMethod,
                         style: TextStyle(
                           fontSize: 11,
@@ -511,15 +512,5 @@ class _DriverOrderCard extends StatelessWidget {
           ],
         );
     }
-  }
-
-  String _formatPrice(double price) {
-    final formatted = price.toInt().toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < formatted.length; i++) {
-      if (i > 0 && (formatted.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(formatted[i]);
-    }
-    return buffer.toString();
   }
 }

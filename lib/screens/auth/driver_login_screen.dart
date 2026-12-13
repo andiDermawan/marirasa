@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/presenters/auth/driver_login_presenter.dart';
-import 'package:ui_marirasa/screens/auth/driver_register_screen.dart';
+import 'package:ui_marirasa/screens/auth/register_screen.dart';
 import 'package:ui_marirasa/screens/auth/login_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_main_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
@@ -287,7 +287,7 @@ class _DriverLoginScreenState extends State<DriverLoginScreen>
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => const DriverRegisterScreen(),
+                      builder: (_) => const RegisterScreen(initialRole: 'driver'),
                     ),
                   );
                 },

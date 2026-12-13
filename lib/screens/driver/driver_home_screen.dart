@@ -3,6 +3,7 @@ import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/presenters/driver/driver_home_presenter.dart';
 import 'package:ui_marirasa/screens/driver/driver_delivery_detail_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
+import 'package:ui_marirasa/utils/formatters.dart';
 
 class DriverHomeScreen extends StatefulWidget {
   final VoidCallback onNavigateToOrders;
@@ -377,7 +378,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
           ),
           const SizedBox(height: 6),
           Text(
-            'Rp ${_formatPrice(earnings)}',
+            'Rp ${formatPrice(earnings)}',
             style: const TextStyle(
               color: Colors.white,
               fontSize: 28,
@@ -600,7 +601,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
               ),
               const Spacer(),
               Text(
-                '+Rp ${_formatPrice(delivery.deliveryFee)}',
+                '+Rp ${formatPrice(delivery.deliveryFee)}',
                 style: const TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 15,
@@ -712,14 +713,4 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
       ],
     ),
   );
-
-  String _formatPrice(double price) {
-    final formatted = price.toInt().toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < formatted.length; i++) {
-      if (i > 0 && (formatted.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(formatted[i]);
-    }
-    return buffer.toString();
-  }
 }

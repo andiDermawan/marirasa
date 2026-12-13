@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/presenters/driver/driver_delivery_detail_presenter.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
+import 'package:ui_marirasa/utils/formatters.dart';
 import 'package:ui_marirasa/widgets/driver_complete_delivery_dialog.dart';
 
 class DriverDeliveryDetailScreen extends StatefulWidget {
@@ -587,7 +588,7 @@ class _DriverDeliveryDetailScreenState
                 style: TextStyle(fontSize: 13, color: AppColors.textGrey),
               ),
               Text(
-                'Rp ${_formatPrice(delivery.orderTotal)}',
+                'Rp ${formatPrice(delivery.orderTotal)}',
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
@@ -605,7 +606,7 @@ class _DriverDeliveryDetailScreenState
                 style: TextStyle(fontSize: 13, color: AppColors.textGrey),
               ),
               Text(
-                '+Rp ${_formatPrice(delivery.deliveryFee)}',
+                '+Rp ${formatPrice(delivery.deliveryFee)}',
                 style: const TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
@@ -635,7 +636,7 @@ class _DriverDeliveryDetailScreenState
                 Expanded(
                   child: Text(
                     delivery.isCod
-                        ? 'Tagih Tunai (COD): Rp ${_formatPrice(delivery.orderTotal)}'
+                        ? 'Tagih Tunai (COD): Rp ${formatPrice(delivery.orderTotal)}'
                         : 'Sudah Dibayar via ${delivery.paymentMethod} — Tidak perlu tagih tunai',
                     style: TextStyle(
                       fontSize: 12,
@@ -702,15 +703,5 @@ class _DriverDeliveryDetailScreenState
           label: const Text('Selesaikan Pengantaran'),
         );
     }
-  }
-
-  String _formatPrice(double price) {
-    final formatted = price.toInt().toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < formatted.length; i++) {
-      if (i > 0 && (formatted.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(formatted[i]);
-    }
-    return buffer.toString();
   }
 }

@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:ui_marirasa/presenters/customer/customer_profile_presenter.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/screens/auth/welcome_screen.dart';
+import 'package:ui_marirasa/utils/formatters.dart';
 import 'package:ui_marirasa/widgets/app_image.dart';
+import 'package:ui_marirasa/widgets/top_up_wallet_dialog.dart';
 
 class CustomerProfileScreen extends StatefulWidget {
   const CustomerProfileScreen({super.key});
@@ -56,92 +58,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
       MaterialPageRoute(builder: (_) => const WelcomeScreen()),
       (route) => false,
     );
-  }
-
-  void _showTopUpDialog() {
-    final amountCtrl = TextEditingController(text: '50000');
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Isi Saldo Saldoku',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Saldo saat ini: Rp${_formatPrice(_balance)}',
-              style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [25000, 50000, 100000, 250000].map((nominal) {
-                return ActionChip(
-                  label: Text('Rp${_formatPrice(nominal.toDouble())}'),
-                  onPressed: () => amountCtrl.text = nominal.toString(),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: amountCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Nominal Top Up',
-                prefixText: 'Rp ',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final raw = amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
-              final amount = double.tryParse(raw) ?? 0;
-              if (amount <= 0) return;
-              final ok = await _presenter.topUpBalance(amount);
-              if (!mounted || !ctx.mounted) return;
-              Navigator.pop(ctx);
-              if (ok) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Saldo bertambah Rp${_formatPrice(amount)}',
-                    ),
-                    backgroundColor: AppColors.green,
-                  ),
-                );
-              }
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-            child: const Text(
-              'Isi Saldo',
-              style: TextStyle(color: Colors.white),
-            ),
-          ),
-        ],
-      ),
-    ).whenComplete(amountCtrl.dispose);
-  }
-
-  String _formatPrice(double price) {
-    final formatted = price.round().toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < formatted.length; i++) {
-      if (i > 0 && (formatted.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(formatted[i]);
-    }
-    return buffer.toString();
   }
 
   @override
@@ -263,13 +179,17 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
               children: [
                 Expanded(
                   child: GestureDetector(
-                    onTap: _showTopUpDialog,
+                    onTap: () => showTopUpWalletDialog(
+                      context,
+                      currentBalance: _balance,
+                      onTopUp: _presenter.topUpBalance,
+                    ),
                     child: _buildBalanceCard(
                       icon: Icons.account_balance_wallet,
                       iconColor: AppColors.primary,
                       iconBg: AppColors.primaryLight.withValues(alpha: 0.3),
                       title: 'Dompet anda',
-                      amount: 'Rp${_formatPrice(_balance)}',
+                      amount: 'Rp${formatPrice(_balance)}',
                       badgeLabel: '+ Isi Saldo',
                     ),
                   ),

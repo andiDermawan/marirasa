@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:ui_marirasa/data/customer_repository.dart';
 import 'package:ui_marirasa/data/driver_repository.dart';
 import 'package:ui_marirasa/models/customer_models.dart';
 import 'package:ui_marirasa/presenters/customer/customer_orders_presenter.dart';
 import 'package:ui_marirasa/screens/customer/delivery_checkout_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
+import 'package:ui_marirasa/utils/formatters.dart';
 import 'package:ui_marirasa/widgets/app_image.dart';
 
 class CustomerOrdersScreen extends StatefulWidget {
@@ -400,7 +402,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen>
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Rp ${_formatPrice(order.totalPrice)}',
+                    'Rp ${formatPrice(order.totalPrice)}',
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 15,
@@ -885,7 +887,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen>
                                       ),
                                     ),
                                     Text(
-                                      'Rp ${_formatPrice(item.totalPrice)}',
+                                      'Rp ${formatPrice(item.totalPrice)}',
                                       style: const TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,
@@ -920,7 +922,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen>
                                 ),
                               ),
                               Text(
-                                'Rp ${_formatPrice(order.totalPrice)}',
+                                'Rp ${formatPrice(order.totalPrice)}',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w800,
                                   fontSize: 15,
@@ -1028,27 +1030,63 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen>
                     ),
                     const SizedBox(height: 16),
 
-                    // Button: Tutup (bukan menyelesaikan pesanan)
-                    SizedBox(
-                      width: double.infinity,
-                      height: 46,
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(sheetContext),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: AppColors.divider),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
+                    // Actions: Chat Kurir (if assigned) + Tutup
+                    Row(
+                      children: [
+                        if (order.status == 'Kurir Menuju Toko' ||
+                            order.status == 'Sedang Diantar') ...[
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () => _openChatCourierDialog(
+                                orderId: order.orderId,
+                                courierName: courierName,
+                                driverId: delivery?.assignedDriverId,
+                              ),
+                              icon: const Icon(
+                                Icons.chat_bubble_outline,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                              label: const Text(
+                                'Chat Kurir',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                minimumSize: const Size(0, 46),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(24),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                        ],
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.pop(sheetContext),
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(color: AppColors.divider),
+                              minimumSize: const Size(0, 46),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(24),
+                              ),
+                            ),
+                            child: const Text(
+                              'Tutup',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textDark,
+                              ),
+                            ),
                           ),
                         ),
-                        child: const Text(
-                          'Tutup',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textDark,
-                          ),
-                        ),
-                      ),
+                      ],
                     ),
                   ],
                 ),
@@ -1058,6 +1096,61 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen>
         );
       },
     );
+  }
+
+  void _openChatCourierDialog({
+    required String orderId,
+    required String courierName,
+    String? driverId,
+  }) {
+    final msgCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'Chat $courierName',
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+        ),
+        content: TextField(
+          controller: msgCtrl,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            hintText: 'Tulis pesan untuk kurir (mis. patokan rumah)...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final text = msgCtrl.text.trim();
+              if (text.isEmpty) return;
+              await CustomerRepository().addCustomerReply(
+                recipientName: '$courierName (Kurir)',
+                message: text,
+                isCourier: true,
+                orderId: orderId,
+                driverId: driverId,
+              );
+              if (!ctx.mounted || !mounted) return;
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Pesan terkirim ke kurir'),
+                  backgroundColor: AppColors.green,
+                ),
+              );
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            child: const Text('Kirim', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    ).whenComplete(msgCtrl.dispose);
   }
 
   Widget _buildTimelineStep({
@@ -1139,15 +1232,5 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen>
         ),
       ],
     );
-  }
-
-  String _formatPrice(double price) {
-    final formatted = price.toInt().toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < formatted.length; i++) {
-      if (i > 0 && (formatted.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(formatted[i]);
-    }
-    return buffer.toString();
   }
 }

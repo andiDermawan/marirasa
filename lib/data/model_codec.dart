@@ -234,6 +234,8 @@ class ModelCodec {
     'isMerchant': value.isMerchant,
     'isCourier': value.isCourier,
     'isPromo': value.isPromo,
+    'orderId': ?value.orderId,
+    'driverId': ?value.driverId,
   };
 
   static CustomerChatModel chatFromJson(Map<String, dynamic> json) =>
@@ -247,6 +249,8 @@ class ModelCodec {
         isMerchant: _bool(json, 'isMerchant'),
         isCourier: _bool(json, 'isCourier'),
         isPromo: _bool(json, 'isPromo'),
+        orderId: json['orderId']?.toString(),
+        driverId: json['driverId']?.toString(),
       );
 
   static Map<String, dynamic> driverProfileToJson(DriverProfileData value) => {

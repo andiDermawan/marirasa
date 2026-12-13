@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/models/models.dart';
 import 'package:ui_marirasa/presenters/seller/dashboard_presenter.dart';
+import 'package:ui_marirasa/utils/formatters.dart';
 
 class HomeScreen extends StatefulWidget {
   final VoidCallback onNavigateToOrders;
@@ -416,7 +417,7 @@ class _HomeScreenState extends State<HomeScreen> implements DashboardView {
           Row(
             children: [
               Text(
-                'Rp ${_formatPrice(order.totalPrice)}',
+                'Rp ${formatPrice(order.totalPrice)}',
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 15,
@@ -481,14 +482,4 @@ class _HomeScreenState extends State<HomeScreen> implements DashboardView {
       ],
     ),
   );
-
-  String _formatPrice(double price) {
-    final formatted = price.toInt().toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < formatted.length; i++) {
-      if (i > 0 && (formatted.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(formatted[i]);
-    }
-    return buffer.toString();
-  }
 }
