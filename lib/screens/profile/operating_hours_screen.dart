@@ -200,26 +200,19 @@ class _OperatingHoursScreenState extends State<OperatingHoursScreen>
                             ),
                           ),
                         ),
-                        Checkbox(
+                        Switch(
+                          key: const ValueKey('temp_close_switch'),
                           value: _tempCloseEnabled,
-                          onChanged: (value) => _presenter
-                              .setTemporaryCloseEnabled(value ?? false),
-                          activeColor: AppColors.primary,
-                          checkColor: AppColors.white,
-                          side: const BorderSide(
-                            color: AppColors.inputBorder,
-                            width: 1.5,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(5),
-                          ),
+                          onChanged: _presenter.setTemporaryCloseEnabled,
+                          activeThumbColor: AppColors.primary,
+                          activeTrackColor: AppColors.primaryLight,
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'Centang untuk menghentikan pesanan masuk sementara. Opsi durasi akan muncul setelah dicentang.',
+                    'Aktifkan untuk menghentikan pesanan masuk sementara. Opsi durasi akan muncul setelah diaktifkan.',
                     style: TextStyle(
                       color: AppColors.textGrey,
                       fontSize: 12,
@@ -409,38 +402,15 @@ class _OperatingHoursScreenState extends State<OperatingHoursScreen>
               ),
             ),
           const SizedBox(width: 10),
-          GestureDetector(
-            onTap: () => _presenter.toggleDay(schedule.day),
-            child: Container(
-              width: 44,
-              height: 24,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                color: schedule.isOpen ? AppColors.primary : AppColors.divider,
-              ),
-              child: AnimatedAlign(
-                duration: const Duration(milliseconds: 200),
-                alignment: schedule.isOpen
-                    ? Alignment.centerRight
-                    : Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: Container(
-                    width: 20,
-                    height: 20,
-                    decoration: const BoxDecoration(
-                      color: AppColors.white,
-                      shape: BoxShape.circle,
-                    ),
-                    child: schedule.isOpen
-                        ? const Icon(
-                            Icons.check,
-                            size: 12,
-                            color: AppColors.primary,
-                          )
-                        : null,
-                  ),
-                ),
+          SizedBox(
+            height: 28,
+            child: FittedBox(
+              fit: BoxFit.contain,
+              child: Switch(
+                value: schedule.isOpen,
+                onChanged: (_) => _presenter.toggleDay(schedule.day),
+                activeThumbColor: AppColors.primary,
+                activeTrackColor: AppColors.primaryLight,
               ),
             ),
           ),

@@ -1651,7 +1651,7 @@ void main() {
     );
 
     testWidgets(
-      'OperatingHoursScreen uses harmonious colors and reveals Tutup Sementara durations only after checkbox is checked',
+      'OperatingHoursScreen uses slide switches with harmonious colors and reveals Tutup Sementara durations only after slide switch is enabled',
       (WidgetTester tester) async {
         await AuthRepository().loginSeller(
           email: 'seller@marirasa.id',
@@ -1682,7 +1682,12 @@ void main() {
         await tester.tap(find.text('Buka Jam Operasional'));
         await tester.pumpAndSettle();
 
-        // Duration chips are hidden before checking Tutup Sementara
+        // All toggles use slide Switch (no Checkbox or Icons.check)
+        expect(find.byType(Checkbox), findsNothing);
+        expect(find.byIcon(Icons.check), findsNothing);
+        expect(find.byKey(const ValueKey('temp_close_switch')), findsOneWidget);
+
+        // Duration chips are hidden before enabling Tutup Sementara slide switch
         expect(find.text('30 Menit'), findsNothing);
         expect(find.text('1 Jam'), findsNothing);
         expect(find.text('2 Jam'), findsNothing);
@@ -1694,14 +1699,14 @@ void main() {
         });
         expect(blueThumbs, isEmpty);
 
-        // Check Tutup Sementara checkbox -> options appear & store switch turns off
-        await tester.tap(find.byType(Checkbox));
+        // Slide Tutup Sementara switch ON -> options appear & store switch turns off
+        await tester.tap(find.byKey(const ValueKey('temp_close_switch')));
         await tester.pumpAndSettle();
 
         expect(find.text('30 Menit'), findsOneWidget);
         expect(find.text('1 Jam'), findsOneWidget);
         expect(find.text('2 Jam'), findsOneWidget);
-        expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+        expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
 
         await tester.tap(find.text('2 Jam'));
         await tester.pumpAndSettle();
