@@ -40,6 +40,12 @@ class CustomerProfilePresenter extends BasePresenter<CustomerProfileView> {
     _onWalletChanged();
   }
 
+  Future<void> refreshProfile() async {
+    await _customerRepo.activateForCurrentUser();
+    await _customerRepo.syncWalletFromRemote();
+    _onWalletChanged();
+  }
+
   Future<bool> topUpBalance(double amount) => _customerRepo.topUpWallet(amount);
 
   Future<void> logout() async {

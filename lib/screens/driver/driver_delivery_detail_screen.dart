@@ -3,6 +3,7 @@ import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/presenters/driver/driver_delivery_detail_presenter.dart';
 import 'package:ui_marirasa/screens/driver/driver_chat_room_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
+import 'package:ui_marirasa/utils/auto_refresh_controller.dart';
 import 'package:ui_marirasa/utils/formatters.dart';
 import 'package:ui_marirasa/widgets/driver_complete_delivery_dialog.dart';
 
@@ -20,6 +21,7 @@ class _DriverDeliveryDetailScreenState
     extends State<DriverDeliveryDetailScreen>
     implements DriverDeliveryDetailView {
   late final DriverDeliveryDetailPresenter _presenter;
+  late final AutoRefreshController _autoRefresh;
   DeliveryOrderModel? _delivery;
   bool _isLoading = true;
 
@@ -28,11 +30,17 @@ class _DriverDeliveryDetailScreenState
     super.initState();
     _presenter = DriverDeliveryDetailPresenter(orderId: widget.orderId)
       ..attachView(this);
+    _autoRefresh = AutoRefreshController(
+      interval: const Duration(seconds: 10),
+      onRefresh: () =>
+          _presenter.loadDetail(showLoading: false, syncRemote: true),
+    )..start();
     _presenter.loadDetail();
   }
 
   @override
   void dispose() {
+    _autoRefresh.dispose();
     _presenter.detachView();
     super.dispose();
   }
@@ -144,20 +152,26 @@ class _DriverDeliveryDetailScreenState
                 style: TextStyle(color: AppColors.textGrey),
               ),
             )
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildProgressCard(delivery),
-                  const SizedBox(height: 16),
-                  _buildRouteCard(delivery),
-                  const SizedBox(height: 16),
-                  _buildItemsCard(delivery),
-                  const SizedBox(height: 16),
-                  _buildPaymentCard(delivery),
-                  const SizedBox(height: 24),
-                ],
+          : RefreshIndicator(
+              color: AppColors.primary,
+              onRefresh: () =>
+                  _presenter.loadDetail(showLoading: false, syncRemote: true),
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildProgressCard(delivery),
+                    const SizedBox(height: 16),
+                    _buildRouteCard(delivery),
+                    const SizedBox(height: 16),
+                    _buildItemsCard(delivery),
+                    const SizedBox(height: 16),
+                    _buildPaymentCard(delivery),
+                    const SizedBox(height: 24),
+                  ],
+                ),
               ),
             ),
       bottomNavigationBar: delivery == null || delivery.status == 'Selesai'

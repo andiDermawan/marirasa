@@ -20,11 +20,11 @@ class RestaurantDetailPresenter extends BasePresenter<RestaurantDetailView> {
     CustomerRepository? customerRepo,
   }) : _customerRepo = customerRepo ?? CustomerRepository();
 
-  Future<void> loadDetails() async {
-    view?.showLoading();
+  Future<void> loadDetails({bool showLoading = true}) async {
+    if (showLoading) view?.showLoading();
     view?.showStoreDetail(store);
     final products = await _customerRepo.getProductsForStore(store.id);
-    view?.hideLoading();
+    if (showLoading) view?.hideLoading();
     view?.showPopularProducts(products);
     view?.showRecommendedProducts(
       await _customerRepo.getSuggestedProducts(storeId: store.id, limit: 4),

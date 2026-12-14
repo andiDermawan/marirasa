@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:ui_marirasa/data/api_client.dart';
 import 'package:ui_marirasa/data/auth_repository.dart';
 import 'package:ui_marirasa/data/customer_repository.dart';
 import 'package:ui_marirasa/data/local_database.dart';
@@ -21,8 +22,12 @@ class DriverRepository {
   double _walletBalance = 68000;
   List<DriverTransactionModel> _transactions = [];
   final Map<String, List<Map<String, dynamic>>> _orderChats = {};
+  final Set<String> _hiddenChatOrderIds = {};
+  final Map<String, Set<String>> _deletedOrderMessageKeys = {};
   Future<void>? _initialization;
   bool _initialized = false;
+  bool _syncingRemote = false;
+  DateTime? _lastRemoteSyncAt;
 
   final ValueNotifier<int> deliveriesNotifier = ValueNotifier<int>(0);
   final ValueNotifier<int> profileNotifier = ValueNotifier<int>(0);
@@ -45,8 +50,12 @@ class DriverRepository {
     _walletBalance = 68000;
     _transactions = [];
     _orderChats.clear();
+    _hiddenChatOrderIds.clear();
+    _deletedOrderMessageKeys.clear();
     _initialization = null;
     _initialized = false;
+    _syncingRemote = false;
+    _lastRemoteSyncAt = null;
   }
 
   static DriverProfileData _buildDefaultDemoProfile() => DriverProfileData(
@@ -145,6 +154,7 @@ class DriverRepository {
       _transactions = isDemoDriver ? _buildInitialDemoTransactions() : [];
       await _persistTransactions();
     }
+    _decodeDeletedChats(await database.readJson(_driverKey('deleted_chats')));
   }
 
   Future<DriverProfileData> _buildInitialProfileForCurrentDriver() async {
@@ -270,10 +280,138 @@ class DriverRepository {
   Future<void> _persistOrderChats() =>
       LocalDatabase.instance.writeJson('driver.order_chats', _orderChats);
 
+  Future<void> _persistDeletedChats() =>
+      LocalDatabase.instance.writeJson(_driverKey('deleted_chats'), {
+        'hiddenOrderIds': _hiddenChatOrderIds.toList(),
+        'deletedMessageKeys': {
+          for (final entry in _deletedOrderMessageKeys.entries)
+            entry.key: entry.value.toList(),
+        },
+      });
+
+  void _decodeDeletedChats(Object? raw) {
+    _hiddenChatOrderIds.clear();
+    _deletedOrderMessageKeys.clear();
+    if (raw is! Map) return;
+    final hidden = raw['hiddenOrderIds'];
+    if (hidden is List) {
+      _hiddenChatOrderIds.addAll(hidden.map((e) => e.toString()));
+    }
+    final keysMap = raw['deletedMessageKeys'];
+    if (keysMap is Map) {
+      keysMap.forEach((orderId, list) {
+        if (list is List) {
+          _deletedOrderMessageKeys[orderId.toString()] = list
+              .map((e) => e.toString())
+              .toSet();
+        }
+      });
+    }
+  }
+
   DriverProfileData getDriverProfile() => _profile.copyWith();
+
+  bool get _canUseDriverApi =>
+      ApiClient.instance.isEnabled &&
+      ApiClient.instance.token != null &&
+      AuthRepository().currentUser?.role == 'driver';
+
+  String _deliveriesSignature(List<DeliveryOrderModel> list) => list
+      .map(
+        (d) =>
+            '${d.orderId}|${d.status}|${d.assignedDriverId ?? ''}|${d.deliveryFee}',
+      )
+      .join(';');
+
+  Future<bool> _syncDriverFromRemote({
+    bool notifyIfChanged = true,
+    bool force = false,
+  }) async {
+    if (!_canUseDriverApi || _syncingRemote) return false;
+    final now = DateTime.now();
+    if (!force &&
+        _lastRemoteSyncAt != null &&
+        now.difference(_lastRemoteSyncAt!) < const Duration(milliseconds: 1500)) {
+      return false;
+    }
+    _syncingRemote = true;
+    var deliveriesChanged = false;
+    var profileChanged = false;
+    try {
+      _lastRemoteSyncAt = now;
+      final profileRes = await ApiClient.instance.get('/driver/profile');
+      if (profileRes != null && profileRes['statusCode'] == 200) {
+        final driverJson =
+            (profileRes['data'] as Map<String, dynamic>)['driver'];
+        if (driverJson is Map) {
+          final nextProfile = ModelCodec.driverProfileFromJson(
+            Map<String, dynamic>.from(driverJson),
+          );
+          profileChanged =
+              nextProfile.isOnline != _profile.isOnline ||
+              nextProfile.name != _profile.name ||
+              nextProfile.completedDeliveries != _profile.completedDeliveries ||
+              nextProfile.rating != _profile.rating;
+          _profile = nextProfile;
+          try {
+            await _persistProfile();
+          } catch (_) {}
+        }
+      }
+      final merged = <String, DeliveryOrderModel>{};
+      var anyScopeSucceeded = false;
+      for (final scope in const ['available', 'active', 'history']) {
+        final res = await ApiClient.instance.get(
+          '/driver/deliveries?scope=$scope',
+        );
+        if (res == null || res['statusCode'] != 200) continue;
+        final list = (res['data'] as Map<String, dynamic>)['deliveries'];
+        if (list is! List) continue;
+        anyScopeSucceeded = true;
+        for (final entry in list) {
+          final item = ModelCodec.deliveryOrderFromJson(
+            Map<String, dynamic>.from(entry as Map),
+          );
+          merged[item.orderId] = item;
+        }
+      }
+      if (anyScopeSucceeded) {
+        final nextDeliveries = merged.values.toList();
+        deliveriesChanged =
+            _deliveriesSignature(_deliveries) !=
+            _deliveriesSignature(nextDeliveries);
+        _deliveries = nextDeliveries;
+        try {
+          await _persistDeliveries();
+        } catch (_) {}
+      }
+      if (notifyIfChanged) {
+        if (profileChanged) profileNotifier.value++;
+        if (deliveriesChanged) deliveriesNotifier.value++;
+      }
+      return deliveriesChanged || profileChanged;
+    } finally {
+      _syncingRemote = false;
+    }
+  }
+
+  Future<bool> refreshFromRemote({bool force = false}) async {
+    await initialize();
+    return _syncDriverFromRemote(notifyIfChanged: true, force: force);
+  }
 
   Future<void> updateDriverProfile(DriverProfileData updated) async {
     await initialize();
+    if (_canUseDriverApi) {
+      await ApiClient.instance.put('/driver/profile', {
+        'name': updated.name,
+        'phone': updated.phone,
+        'vehicle_type': updated.vehicleType,
+        'vehicle_name': updated.vehicleName,
+        'plate_number': updated.plateNumber,
+        'service_area': updated.serviceArea,
+      });
+    }
     _profile = updated;
     await _persistProfile();
     profileNotifier.value++;
@@ -281,6 +419,12 @@ class DriverRepository {
 
   Future<void> toggleOnlineStatus(bool isOnline) async {
     await initialize();
+    if (_canUseDriverApi) {
+      final res = await ApiClient.instance.post('/driver/online', {
+        'is_online': isOnline,
+      });
+      if (res != null && res['statusCode'] != 200) return;
+    }
     _profile.isOnline = isOnline;
     await _persistProfile();
     profileNotifier.value++;
@@ -351,24 +495,44 @@ class DriverRepository {
   List<DeliveryOrderModel> getAvailableDeliveriesSync() =>
       _deliveries.where((d) => d.status == 'Menunggu Kurir').toList();
 
-  Future<List<DeliveryOrderModel>> getAvailableDeliveries() async {
+  List<DeliveryOrderModel> _activeDeliveriesSync() => _deliveries
+      .where(
+        (d) =>
+            d.assignedDriverId == _driverId &&
+            (d.status == 'Menuju Toko' || d.status == 'Sedang Diantar'),
+      )
+      .toList();
+
+  Future<List<DeliveryOrderModel>> getAvailableDeliveries({
+    bool syncRemote = true,
+    bool forceSync = false,
+  }) async {
     await initialize();
+    if (syncRemote) {
+      await _syncDriverFromRemote(notifyIfChanged: false, force: forceSync);
+    }
     return getAvailableDeliveriesSync();
   }
 
-  Future<List<DeliveryOrderModel>> getActiveDeliveries() async {
+  Future<List<DeliveryOrderModel>> getActiveDeliveries({
+    bool syncRemote = true,
+    bool forceSync = false,
+  }) async {
     await initialize();
-    return _deliveries
-        .where(
-          (d) =>
-              d.assignedDriverId == _driverId &&
-              (d.status == 'Menuju Toko' || d.status == 'Sedang Diantar'),
-        )
-        .toList();
+    if (syncRemote) {
+      await _syncDriverFromRemote(notifyIfChanged: false, force: forceSync);
+    }
+    return _activeDeliveriesSync();
   }
 
-  Future<List<DeliveryOrderModel>> getCompletedDeliveries() async {
+  Future<List<DeliveryOrderModel>> getCompletedDeliveries({
+    bool syncRemote = true,
+    bool forceSync = false,
+  }) async {
     await initialize();
+    if (syncRemote) {
+      await _syncDriverFromRemote(notifyIfChanged: false, force: forceSync);
+    }
     final list = _deliveries
         .where((d) => d.assignedDriverId == _driverId && d.status == 'Selesai')
         .toList();
@@ -387,14 +551,26 @@ class DriverRepository {
     return null;
   }
 
-  Future<DeliveryOrderModel?> getDeliveryByOrderId(String orderId) async {
+  Future<DeliveryOrderModel?> getDeliveryByOrderId(
+    String orderId, {
+    bool syncRemote = false,
+  }) async {
     await initialize();
+    if (syncRemote) {
+      await _syncDriverFromRemote(notifyIfChanged: false, force: true);
+    }
     return getDeliveryByOrderIdSync(orderId);
   }
 
   Future<bool> acceptDelivery(String orderId) async {
     await initialize();
     if (!_profile.isOnline) return false;
+    if (_canUseDriverApi) {
+      final res = await ApiClient.instance.post(
+        '/driver/deliveries/$orderId/accept',
+      );
+      if (res != null && res['statusCode'] != 200) return false;
+    }
     final idx = _deliveries.indexWhere((d) => d.orderId == orderId);
     if (idx == -1 || _deliveries[idx].status != 'Menunggu Kurir') {
       return false;
@@ -420,6 +596,12 @@ class DriverRepository {
 
   Future<bool> markPickedUp(String orderId) async {
     await initialize();
+    if (_canUseDriverApi) {
+      final res = await ApiClient.instance.post(
+        '/driver/deliveries/$orderId/pickup',
+      );
+      if (res != null && res['statusCode'] != 200) return false;
+    }
     final idx = _deliveries.indexWhere((d) => d.orderId == orderId);
     if (idx == -1 || _deliveries[idx].status != 'Menuju Toko') {
       return false;
@@ -439,6 +621,12 @@ class DriverRepository {
 
   Future<bool> releaseDelivery(String orderId) async {
     await initialize();
+    if (_canUseDriverApi) {
+      final res = await ApiClient.instance.post(
+        '/driver/deliveries/$orderId/release',
+      );
+      if (res != null && res['statusCode'] != 200) return false;
+    }
     final idx = _deliveries.indexWhere((d) => d.orderId == orderId);
     if (idx == -1 ||
         _deliveries[idx].status != 'Menuju Toko' ||
@@ -478,6 +666,13 @@ class DriverRepository {
     String deliveryNote = '',
   }) async {
     await initialize();
+    if (_canUseDriverApi) {
+      final res = await ApiClient.instance.post(
+        '/driver/deliveries/$orderId/complete',
+        {'delivery_note': deliveryNote.trim()},
+      );
+      if (res != null && res['statusCode'] != 200) return false;
+    }
     final idx = _deliveries.indexWhere((d) => d.orderId == orderId);
     if (idx == -1 || _deliveries[idx].status != 'Sedang Diantar') {
       return false;
@@ -525,6 +720,52 @@ class DriverRepository {
 
   Future<List<Map<String, dynamic>>> getMessagesForOrder(String orderId) async {
     await initialize();
+    if (_canUseDriverApi) {
+      final res = await ApiClient.instance.get('/orders/$orderId/chat');
+      if (res != null && res['statusCode'] == 200) {
+        final list = (res['data'] as Map<String, dynamic>)['messages'];
+        if (list is List) {
+          final existing = _orderChats[orderId] ?? const [];
+          final deletedKeys =
+              _deletedOrderMessageKeys[orderId] ?? const <String>{};
+          final parsed = <Map<String, dynamic>>[];
+          for (var i = 0; i < list.length; i++) {
+            final raw = list[i];
+            if (raw is! Map) continue;
+            final msgText = raw['message']?.toString() ?? '';
+            final msgTime = raw['time']?.toString() ?? '';
+            final msgId = raw['id']?.toString() ?? '$i';
+            final key = '$msgId|$msgText|$msgTime';
+            if (deletedKeys.contains(key)) continue;
+            parsed.add({
+              'id': msgId,
+              'sender': raw['sender']?.toString() ?? '',
+              'message': msgText,
+              'isCourier': raw['isMine'] == true,
+              'isReadByDriver': true,
+              'time': msgTime,
+            });
+          }
+          final beforeSig = existing
+              .map((m) => '${m['id'] ?? ''}|${m['message']}|${m['time']}|${m['isCourier']}')
+              .join(';');
+          final afterSig = parsed
+              .map((m) => '${m['id'] ?? ''}|${m['message']}|${m['time']}|${m['isCourier']}')
+              .join(';');
+          if (parsed.isEmpty) {
+            _orderChats.remove(orderId);
+          } else {
+            _orderChats[orderId] = parsed;
+            if (_hiddenChatOrderIds.remove(orderId)) {
+              await _persistDeletedChats();
+            }
+          }
+          if (beforeSig != afterSig) {
+            await _persistOrderChats();
+          }
+        }
+      }
+    }
     return getMessagesForOrderSync(orderId);
   }
 
@@ -534,6 +775,7 @@ class DriverRepository {
   int getTotalUnreadChatCountSync() {
     var count = 0;
     for (final entry in _orderChats.entries) {
+      if (_hiddenChatOrderIds.contains(entry.key)) continue;
       final delivery = getDeliveryByOrderIdSync(entry.key);
       if (delivery != null &&
           delivery.assignedDriverId != null &&
@@ -566,10 +808,21 @@ class DriverRepository {
     chatNotifier.value++;
   }
 
-  Future<List<DriverChatThreadModel>> getChatThreads() async {
+  Future<List<DriverChatThreadModel>> getChatThreads({
+    bool syncRemote = false,
+  }) async {
     await initialize();
+    if (syncRemote && _canUseDriverApi) {
+      await _syncDriverFromRemote(notifyIfChanged: false);
+      for (final d in _deliveries) {
+        if (d.assignedDriverId == _driverId && d.status != 'Selesai') {
+          await getMessagesForOrder(d.orderId);
+        }
+      }
+    }
     final relevant = _deliveries.where((d) {
       if (d.assignedDriverId != _driverId) return false;
+      if (_hiddenChatOrderIds.contains(d.orderId)) return false;
       final hasMessages = (_orderChats[d.orderId] ?? const []).isNotEmpty;
       return d.status != 'Selesai' || hasMessages;
     }).toList();
@@ -623,7 +876,13 @@ class DriverRepository {
     await initialize();
     final text = message.trim();
     if (text.isEmpty) return;
+    if (_canUseDriverApi) {
+      await ApiClient.instance.post('/orders/$orderId/chat', {'message': text});
+    }
     final delivery = getDeliveryByOrderIdSync(orderId);
+    if (_hiddenChatOrderIds.remove(orderId)) {
+      await _persistDeletedChats();
+    }
     _orderChats.putIfAbsent(orderId, () => []).add({
       'sender': '${_profile.name} (Kurir)',
       'message': text,
@@ -673,6 +932,9 @@ class DriverRepository {
     }
     if (resolvedOrderId == null || resolvedOrderId.isEmpty) return;
 
+    if (_hiddenChatOrderIds.remove(resolvedOrderId)) {
+      await _persistDeletedChats();
+    }
     _orderChats.putIfAbsent(resolvedOrderId, () => []).add({
       'sender': customerName,
       'message': text,
@@ -684,6 +946,50 @@ class DriverRepository {
     chatNotifier.value++;
   }
 
+  void _recordDeletedMessagesForOrder(String orderId) {
+    final existing = _orderChats[orderId];
+    if (existing == null || existing.isEmpty) return;
+    final deletedSet = _deletedOrderMessageKeys.putIfAbsent(
+      orderId,
+      () => <String>{},
+    );
+    for (var i = 0; i < existing.length; i++) {
+      final m = existing[i];
+      final msgId = m['id']?.toString() ?? '$i';
+      final msgText = m['message']?.toString() ?? '';
+      final msgTime = m['time']?.toString() ?? '';
+      deletedSet.add('$msgId|$msgText|$msgTime');
+    }
+  }
+
+  Future<void> deleteChatThread(String orderId) async {
+    await initialize();
+    if (orderId.isEmpty) return;
+    _recordDeletedMessagesForOrder(orderId);
+    _orderChats.remove(orderId);
+    _hiddenChatOrderIds.add(orderId);
+    await _persistOrderChats();
+    await _persistDeletedChats();
+    chatNotifier.value++;
+  }
+
+  Future<void> clearAllChatThreads() async {
+    await initialize();
+    final orderIds = <String>{
+      ..._orderChats.keys,
+      for (final d in _deliveries)
+        if (d.assignedDriverId == _driverId) d.orderId,
+    };
+    for (final orderId in orderIds) {
+      _recordDeletedMessagesForOrder(orderId);
+      _hiddenChatOrderIds.add(orderId);
+    }
+    _orderChats.clear();
+    await _persistOrderChats();
+    await _persistDeletedChats();
+    chatNotifier.value++;
+  }
+
   Future<bool> withdrawBalance({
     required double amount,
     required String destination,
@@ -692,6 +998,18 @@ class DriverRepository {
     final dest = destination.trim();
     if (amount <= 0 || amount > _walletBalance || dest.isEmpty) {
       return false;
+    }
+    if (_canUseDriverApi) {
+      final parts = dest.split(' ');
+      final res = await ApiClient.instance.post('/driver/payouts', {
+        'amount': amount,
+        'method': parts.first,
+        'account_number': parts.length > 1 ? parts.sublist(1).join(' ') : dest,
+        'account_name': _profile.name,
+      });
+      if (res != null && res['statusCode'] != 201 && res['statusCode'] != 200) {
+        return false;
+      }
     }
 
     final now = DateTime.now();
@@ -714,11 +1032,17 @@ class DriverRepository {
     return true;
   }
 
-  Future<DriverDashboardSummary> getDashboardSummary() async {
+  Future<DriverDashboardSummary> getDashboardSummary({
+    bool syncRemote = true,
+    bool forceSync = false,
+  }) async {
     await initialize();
+    if (syncRemote) {
+      await _syncDriverFromRemote(notifyIfChanged: false, force: forceSync);
+    }
     final now = DateTime.now();
     final available = getAvailableDeliveriesSync();
-    final active = await getActiveDeliveries();
+    final active = _activeDeliveriesSync();
     final completedToday = _deliveries.where((d) {
       if (d.assignedDriverId != _driverId || d.status != 'Selesai') {
         return false;
@@ -747,8 +1071,30 @@ class DriverRepository {
     );
   }
 
-  Future<DriverEarningsReport> getEarningsReport(String period) async {
+  Future<DriverEarningsReport> getEarningsReport(
+    String period, {
+    bool syncRemote = true,
+  }) async {
     await initialize();
+    if (syncRemote) {
+      await _syncDriverFromRemote(notifyIfChanged: false);
+      if (_canUseDriverApi) {
+        final res = await ApiClient.instance.get(
+          '/driver/earnings?period=${Uri.encodeQueryComponent(period)}',
+        );
+        if (res != null && res['statusCode'] == 200) {
+          final remoteBalance =
+              ((res['data'] as Map<String, dynamic>)['walletBalance'] as num?)
+                  ?.toDouble();
+          if (remoteBalance != null && remoteBalance != _walletBalance) {
+            _walletBalance = remoteBalance;
+            try {
+              await _persistWallet();
+            } catch (_) {}
+          }
+        }
+      }
+    }
     final now = DateTime.now();
     final interval = _reportInterval(period, now);
     final completedInPeriod = _deliveries.where((d) {

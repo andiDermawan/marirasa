@@ -1,12 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:ui_marirasa/data/driver_repository.dart';
 import 'package:ui_marirasa/presenters/customer/customer_chat_presenter.dart';
+import 'package:ui_marirasa/screens/customer/customer_chat_room_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/models/customer_models.dart';
 import 'package:ui_marirasa/widgets/app_image.dart';
 
 class CustomerChatScreen extends StatefulWidget {
-  const CustomerChatScreen({super.key});
+  final ValueListenable<int>? activeTabNotifier;
+
+  const CustomerChatScreen({super.key, this.activeTabNotifier});
 
   @override
   State<CustomerChatScreen> createState() => _CustomerChatScreenState();
@@ -15,7 +18,7 @@ class CustomerChatScreen extends StatefulWidget {
 class _CustomerChatScreenState extends State<CustomerChatScreen>
     implements CustomerChatView {
   late final CustomerChatPresenter _presenter;
-  List<CustomerChatModel> _chats = [];
+  List<CustomerChatThreadModel> _threads = [];
   bool _isLoading = false;
   final _searchCtrl = TextEditingController();
 
@@ -24,10 +27,18 @@ class _CustomerChatScreenState extends State<CustomerChatScreen>
     super.initState();
     _presenter = CustomerChatPresenter()..attachView(this);
     _presenter.loadChats();
+    widget.activeTabNotifier?.addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    if (widget.activeTabNotifier?.value == 3) {
+      _presenter.loadChats(showLoading: false, syncRemote: true);
+    }
   }
 
   @override
   void dispose() {
+    widget.activeTabNotifier?.removeListener(_onTabChanged);
     _presenter.detachView();
     _searchCtrl.dispose();
     super.dispose();
@@ -44,8 +55,8 @@ class _CustomerChatScreenState extends State<CustomerChatScreen>
   }
 
   @override
-  void showChats(List<CustomerChatModel> chats) {
-    if (mounted) setState(() => _chats = chats);
+  void showThreads(List<CustomerChatThreadModel> threads) {
+    if (mounted) setState(() => _threads = threads);
   }
 
   @override
@@ -62,10 +73,40 @@ class _CustomerChatScreenState extends State<CustomerChatScreen>
             fontSize: 18,
           ),
         ),
-        actions: const [
-          Padding(
+        actions: [
+          if (_threads.isNotEmpty)
+            PopupMenuButton<String>(
+              key: const Key('customer_chat_menu'),
+              icon: const Icon(Icons.more_vert, color: AppColors.primary),
+              onSelected: (value) {
+                if (value == 'clear_all') {
+                  _confirmClearAllThreads();
+                }
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem<String>(
+                  value: 'clear_all',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.delete_sweep_outlined,
+                        color: AppColors.primary,
+                        size: 20,
+                      ),
+                      SizedBox(width: 8),
+                      Flexible(child: Text('Hapus Semua Riwayat')),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          const Padding(
             padding: EdgeInsets.only(right: 16),
-            child: Icon(Icons.notifications_outlined, color: AppColors.primary, size: 26),
+            child: Icon(
+              Icons.notifications_outlined,
+              color: AppColors.primary,
+              size: 26,
+            ),
           ),
         ],
         elevation: 0.5,
@@ -84,7 +125,7 @@ class _CustomerChatScreenState extends State<CustomerChatScreen>
                 controller: _searchCtrl,
                 onChanged: _presenter.searchChats,
                 decoration: const InputDecoration(
-                  hintText: 'Cari pesan atau toko...',
+                  hintText: 'Cari kontak, kode order, atau pesan...',
                   hintStyle: TextStyle(color: AppColors.textGrey, fontSize: 13),
                   prefixIcon: Icon(Icons.search, color: AppColors.textGrey, size: 20),
                   border: InputBorder.none,
@@ -98,369 +139,330 @@ class _CustomerChatScreenState extends State<CustomerChatScreen>
 
           // Messages list
           Expanded(
-            child: _isLoading
+            child: _isLoading && _threads.isEmpty
                 ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-                : _chats.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Tidak ada pesan',
-                          style: TextStyle(color: AppColors.textGrey, fontSize: 14),
-                        ),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: _chats.length,
-                        itemBuilder: (context, index) {
-                          final chat = _chats[index];
-                          return _buildChatCard(context, chat);
-                        },
-                      ),
+                : RefreshIndicator(
+                    color: AppColors.primary,
+                    onRefresh: () => _presenter.loadChats(
+                      showLoading: false,
+                      syncRemote: true,
+                    ),
+                    child: _threads.isEmpty
+                        ? LayoutBuilder(
+                            builder: (context, constraints) =>
+                                SingleChildScrollView(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  child: SizedBox(
+                                    height: constraints.maxHeight,
+                                    child: const Center(
+                                      child: Text(
+                                        'Tidak ada pesan',
+                                        style: TextStyle(
+                                          color: AppColors.textGrey,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                          )
+                        : ListView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            itemCount: _threads.length,
+                            itemBuilder: (context, index) {
+                              final thread = _threads[index];
+                              return _buildThreadCard(context, thread);
+                            },
+                          ),
+                  ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildChatCard(BuildContext context, CustomerChatModel chat) {
+  Widget _buildThreadCard(
+    BuildContext context,
+    CustomerChatThreadModel thread,
+  ) {
+    final hasUnread = thread.unreadCount > 0;
     return GestureDetector(
-      onTap: () => _openChatDetail(chat),
+      onTap: () => _openChatRoom(thread),
+      onLongPress: () => _confirmDeleteThread(thread),
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          // Avatar with badge
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(25),
-                child: AppImage(
-                  pathOrUrl: chat.avatarPath.isNotEmpty
-                      ? chat.avatarPath
-                      : 'assets/images/profil_sistem.png',
-                  width: 50,
-                  height: 50,
-                  fit: BoxFit.cover,
-                  type: AppImageType.avatar,
-                ),
-              ),
-              if (chat.isMerchant)
-                Positioned(
-                  bottom: -2,
-                  right: -2,
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: const BoxDecoration(
-                      color: AppColors.green,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.storefront, color: Colors.white, size: 10),
-                  ),
-                ),
-              if (chat.isCourier)
-                Positioned(
-                  bottom: -2,
-                  right: -2,
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: const BoxDecoration(
-                      color: AppColors.blue,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.two_wheeler, color: Colors.white, size: 10),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(width: 14),
-
-          // Message preview
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      chat.sender,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color: AppColors.textDark,
-                      ),
-                    ),
-                    Text(
-                      chat.time,
-                      style: const TextStyle(
-                        color: AppColors.textLight,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    if (chat.isCourier && !chat.isRead)
-                      const Padding(
-                        padding: EdgeInsets.only(right: 4),
-                        child: Icon(Icons.done_all, color: AppColors.textGrey, size: 14),
-                      ),
-                    Expanded(
-                      child: Text(
-                        chat.message,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textGrey,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          // Unread indicator
-          if (!chat.isRead) ...[
-            const SizedBox(width: 8),
-            Container(
-              width: 9,
-              height: 9,
-              decoration: const BoxDecoration(
-                color: AppColors.primary,
-                shape: BoxShape.circle,
-              ),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: hasUnread
+              ? Border.all(color: AppColors.primary.withValues(alpha: 0.35))
+              : null,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
             ),
           ],
-        ],
-      ),
-    ),
-    );
-  }
-
-  void _openChatDetail(CustomerChatModel chat) {
-    _presenter.markRead(chat.id);
-    final replyCtrl = TextEditingController();
-    final hasOrderThread =
-        chat.isCourier && chat.orderId != null && chat.orderId!.isNotEmpty;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            16,
-            20,
-            MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: AppImage(
-                      pathOrUrl: chat.avatarPath.isNotEmpty
-                          ? chat.avatarPath
-                          : 'assets/images/profil_sistem.png',
-                      width: 40,
-                      height: 40,
-                      fit: BoxFit.cover,
-                      type: AppImageType.avatar,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            // Avatar with badge
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(25),
+                  child: AppImage(
+                    pathOrUrl: thread.avatarPath.isNotEmpty
+                        ? thread.avatarPath
+                        : 'assets/images/profil_sistem.png',
+                    width: 50,
+                    height: 50,
+                    fit: BoxFit.cover,
+                    type: AppImageType.avatar,
+                  ),
+                ),
+                if (thread.isMerchant)
+                  Positioned(
+                    bottom: -2,
+                    right: -2,
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: const BoxDecoration(
+                        color: AppColors.green,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.storefront,
+                        color: Colors.white,
+                        size: 10,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          chat.sender,
+                if (thread.isCourier)
+                  Positioned(
+                    bottom: -2,
+                    right: -2,
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: const BoxDecoration(
+                        color: AppColors.blue,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.two_wheeler,
+                        color: Colors.white,
+                        size: 10,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(width: 14),
+
+            // Contact & latest message preview
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          thread.contactName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
                             color: AppColors.textDark,
                           ),
                         ),
-                        Text(
-                          hasOrderThread
-                              ? '${chat.time} • #${chat.orderId}'
-                              : chat.time,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textGrey,
-                          ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        thread.lastTime,
+                        style: const TextStyle(
+                          color: AppColors.textLight,
+                          fontSize: 11,
                         ),
-                      ],
+                      ),
+                    ],
+                  ),
+                  if (thread.orderId != null && thread.orderId!.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      '#${thread.orderId}${thread.storeName != null && thread.storeName!.isNotEmpty ? ' • ${thread.storeName}' : ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 4),
+                  Text(
+                    thread.lastMessage,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: hasUnread ? AppColors.textDark : AppColors.textGrey,
+                      fontWeight: hasUnread ? FontWeight.w600 : FontWeight.normal,
+                      fontSize: 12.5,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              if (hasOrderThread)
-                ValueListenableBuilder<int>(
-                  valueListenable: DriverRepository().chatNotifier,
-                  builder: (_, _, _) {
-                    final thread = DriverRepository().getMessagesForOrderSync(
-                      chat.orderId!,
-                    );
-                    if (thread.isEmpty) {
-                      return Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppColors.background,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          chat.message,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            color: AppColors.textDark,
-                            height: 1.4,
-                          ),
-                        ),
-                      );
-                    }
-                    return ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 240),
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: thread.length,
-                        itemBuilder: (_, idx) {
-                          final msg = thread[idx];
-                          final isFromCustomer = msg['isCourier'] != true;
-                          return Align(
-                            alignment: isFromCustomer
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
-                            child: Container(
-                              margin: const EdgeInsets.only(bottom: 8),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isFromCustomer
-                                    ? AppColors.primary
-                                    : AppColors.background,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: isFromCustomer
-                                    ? CrossAxisAlignment.end
-                                    : CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    msg['message']?.toString() ?? '',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: isFromCustomer
-                                          ? Colors.white
-                                          : AppColors.textDark,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    msg['time']?.toString() ?? '',
-                                    style: TextStyle(
-                                      fontSize: 9.5,
-                                      color: isFromCustomer
-                                          ? Colors.white70
-                                          : AppColors.textGrey,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  },
-                )
-              else
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    chat.message,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: AppColors.textDark,
-                      height: 1.4,
-                    ),
+            ),
+
+            // Unread badge
+            if (hasUnread) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '${thread.unreadCount}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              if (chat.isCourier) ...[
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: replyCtrl,
-                        decoration: const InputDecoration(
-                          hintText: 'Tulis balasan ke kurir...',
-                        ),
+              ),
+            ],
+            PopupMenuButton<String>(
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+              icon: const Icon(
+                Icons.more_vert,
+                size: 18,
+                color: AppColors.textGrey,
+              ),
+              onSelected: (value) {
+                if (value == 'delete') {
+                  _confirmDeleteThread(thread);
+                }
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem<String>(
+                  value: 'delete',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.delete_outline,
+                        color: AppColors.primary,
+                        size: 18,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      icon: const Icon(Icons.send, color: AppColors.primary),
-                      onPressed: () async {
-                        final text = replyCtrl.text.trim();
-                        if (text.isEmpty) return;
-                        replyCtrl.clear();
-                        await _presenter.replyToChat(chat, text);
-                      },
-                    ),
-                  ],
-                ),
-              ] else if (chat.isMerchant) ...[
-                const SizedBox(height: 12),
-                const Text(
-                  'Pesan otomatis dari toko. Fitur chat langsung dengan Mitra Toko belum tersedia.',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: AppColors.textGrey,
-                    fontStyle: FontStyle.italic,
+                      SizedBox(width: 8),
+                      Flexible(child: Text('Hapus riwayat kontak')),
+                    ],
                   ),
                 ),
               ],
-            ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteThread(CustomerChatThreadModel thread) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Riwayat Chat?'),
+        content: Text(
+          'Riwayat pesan dengan ${thread.contactName} akan dihapus dari daftar kontak Anda.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
           ),
-        );
-      },
-    ).whenComplete(replyCtrl.dispose);
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _presenter.deleteThread(thread);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Riwayat chat ${thread.contactName} dihapus'),
+      ),
+    );
+  }
+
+  Future<void> _confirmClearAllThreads() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Semua Riwayat Chat?'),
+        content: const Text(
+          'Semua riwayat kontak pesan Anda akan dihapus dari perangkat ini.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Hapus Semua'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _presenter.clearAllThreads();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Semua riwayat chat berhasil dihapus')),
+    );
+  }
+
+  void _openChatRoom(CustomerChatThreadModel thread) {
+    _presenter.markThreadRead(thread);
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CustomerChatRoomScreen(
+          contactName: thread.contactName,
+          orderId: thread.orderId,
+          avatarPath: thread.avatarPath,
+          isCourier: thread.isCourier,
+          isMerchant: thread.isMerchant,
+          isPromo: thread.isPromo,
+          driverId: thread.driverId,
+          fallbackMessage: thread.lastMessage,
+          fallbackTime: thread.lastTime,
+          orderStatus: thread.orderStatus,
+          storeName: thread.storeName,
+        ),
+      ),
+    );
   }
 }
 

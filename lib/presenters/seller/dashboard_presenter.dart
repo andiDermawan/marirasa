@@ -18,7 +18,8 @@ class DashboardPresenter extends BasePresenter<DashboardView> {
     _sellerRepo.ordersNotifier.addListener(_onOrdersChanged);
   }
 
-  void _onOrdersChanged() => loadDashboard();
+  void _onOrdersChanged() =>
+      loadDashboard(showLoading: false, syncRemote: false);
 
   @override
   void detachView() {
@@ -26,14 +27,19 @@ class DashboardPresenter extends BasePresenter<DashboardView> {
     super.detachView();
   }
 
-  Future<void> loadDashboard() async {
-    view?.showLoading();
+  Future<void> loadDashboard({
+    bool showLoading = true,
+    bool syncRemote = true,
+  }) async {
+    if (showLoading) view?.showLoading();
     try {
-      final summary = await _sellerRepo.getDashboardSummary();
-      view?.hideLoading();
+      final summary = await _sellerRepo.getDashboardSummary(
+        syncRemote: syncRemote,
+      );
+      if (showLoading) view?.hideLoading();
       view?.showDashboardData(summary);
     } catch (_) {
-      view?.hideLoading();
+      if (showLoading) view?.hideLoading();
       view?.showError('Gagal memuat data dashboard');
     }
   }

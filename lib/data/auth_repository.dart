@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:ui_marirasa/data/api_client.dart';
+import 'package:ui_marirasa/data/customer_repository.dart';
 import 'package:ui_marirasa/data/local_database.dart';
 
 class UserModel {
@@ -12,6 +14,7 @@ class UserModel {
   final String phone;
   final String role;
   final String ownerName;
+  final String kycStatus;
   final List<String> roles;
 
   UserModel({
@@ -21,6 +24,7 @@ class UserModel {
     required this.phone,
     required this.role,
     this.ownerName = '',
+    this.kycStatus = 'none',
     List<String>? roles,
   }) : roles = List.unmodifiable([role]);
 
@@ -33,6 +37,7 @@ class UserModel {
     phone: phone,
     role: value,
     ownerName: ownerName,
+    kycStatus: kycStatus,
     roles: [value],
   );
 
@@ -43,6 +48,7 @@ class UserModel {
     'phone': phone,
     'role': role,
     'ownerName': ownerName,
+    'kycStatus': kycStatus,
     'roles': roles,
   };
 
@@ -53,6 +59,7 @@ class UserModel {
     phone: json['phone']?.toString() ?? '',
     role: json['role']?.toString() ?? 'customer',
     ownerName: json['ownerName']?.toString() ?? '',
+    kycStatus: json['kycStatus']?.toString() ?? 'none',
     roles: (json['roles'] as List?)?.map((role) => role.toString()).toList(),
   );
 }
@@ -89,6 +96,7 @@ class AuthRepository {
   Future<void> _loadFromDatabase() async {
     final database = LocalDatabase.instance;
     await database.initialize();
+    await ApiClient.instance.initialize();
     final savedAccounts = await database.readJson('auth.accounts');
     if (savedAccounts is List) {
       _accounts
@@ -189,13 +197,24 @@ class AuthRepository {
   }
 
   void _ensureDemoAccount({required UserModel user, required String password}) {
-    final alreadyExists = _accounts.any(
+    final normalizedEmail = _normalizeEmail(user.email);
+    final existingIdx = _accounts.indexWhere(
       (account) =>
           account['id'] == user.id ||
-          _normalizeEmail(account['email'] as String? ?? '') ==
-              _normalizeEmail(user.email),
+          _normalizeEmail(account['email'] as String? ?? '') == normalizedEmail,
     );
-    if (alreadyExists) return;
+    if (existingIdx != -1) {
+      final existing = _accounts[existingIdx];
+      final hasHash =
+          (existing['passwordHash'] as String?)?.isNotEmpty ?? false;
+      if (!hasHash) {
+        _accounts[existingIdx] = _makeAccount(
+          user: UserModel.fromJson(existing),
+          password: password,
+        );
+      }
+      return;
+    }
     _accounts.add(_makeAccount(user: user, password: password));
   }
 
@@ -265,6 +284,83 @@ class AuthRepository {
     return user != null && user.role == role;
   }
 
+  Future<void> _cacheRemoteAccount(UserModel user, String password) async {
+    final normalizedEmail = _normalizeEmail(user.email);
+    _accounts.removeWhere(
+      (account) =>
+          account['id'] == user.id ||
+          _normalizeEmail(account['email'] as String? ?? '') == normalizedEmail,
+    );
+    _accounts.add(_makeAccount(user: user, password: password));
+    await _persistAccounts();
+  }
+
+  Future<bool?> _tryRemoteLogin({
+    required String email,
+    required String password,
+    required String role,
+  }) async {
+    if (!ApiClient.instance.isEnabled) return null;
+    final res = await ApiClient.instance.post('/auth/login', {
+      'email': email.trim(),
+      'password': password,
+      'role': role,
+    });
+    if (res == null) return null; // offline -> fallback ke cache lokal
+    final statusCode = res['statusCode'] as int? ?? 0;
+    if (statusCode >= 500) return null;
+    final data = res['data'] as Map<String, dynamic>? ?? const {};
+    if (statusCode != 200) {
+      _lastError =
+          data['message']?.toString() ?? 'Email, No. HP, atau kata sandi salah';
+      return false;
+    }
+    final token = data['token']?.toString();
+    final userJson = data['user'];
+    if (token == null || userJson is! Map) return false;
+    final user = UserModel.fromJson(Map<String, dynamic>.from(userJson));
+    await ApiClient.instance.saveToken(token);
+    await _cacheRemoteAccount(user, password);
+    await _setCurrentUser(user);
+    final walletJson = data['wallet'];
+    if (walletJson is Map) {
+      await CustomerRepository().applyRemoteWallet(
+        Map<String, dynamic>.from(walletJson),
+      );
+    }
+    return true;
+  }
+
+  Future<bool?> _tryRemoteRegister(Map<String, dynamic> payload) async {
+    if (!ApiClient.instance.isEnabled) return null;
+    final res = await ApiClient.instance.post('/auth/register', payload);
+    if (res == null) return null; // offline -> fallback ke cache lokal
+    final statusCode = res['statusCode'] as int? ?? 0;
+    if (statusCode >= 500) return null;
+    final data = res['data'] as Map<String, dynamic>? ?? const {};
+    if (statusCode != 200 && statusCode != 201) {
+      _lastError = data['message']?.toString() ?? 'Pendaftaran gagal';
+      return false;
+    }
+    final token = data['token']?.toString();
+    final userJson = data['user'];
+    if (token == null || userJson is! Map) return false;
+    final user = UserModel.fromJson(Map<String, dynamic>.from(userJson));
+    await ApiClient.instance.saveToken(token);
+    final password = payload['password']?.toString() ?? '';
+    if (password.isNotEmpty) {
+      await _cacheRemoteAccount(user, password);
+    }
+    await _setCurrentUser(user);
+    final walletJson = data['wallet'];
+    if (walletJson is Map) {
+      await CustomerRepository().applyRemoteWallet(
+        Map<String, dynamic>.from(walletJson),
+      );
+    }
+    return true;
+  }
+
   Future<bool> _loginForRole({
     required String email,
     required String password,
@@ -272,6 +368,12 @@ class AuthRepository {
   }) async {
     _lastError = null;
     await initialize();
+    final remote = await _tryRemoteLogin(
+      email: email,
+      password: password,
+      role: expectedRole,
+    );
+    if (remote != null) return remote;
     final account = _findAccount(email);
     if (account == null ||
         account['passwordHash'] !=
@@ -318,6 +420,14 @@ class AuthRepository {
           'Email atau nomor telepon sudah terdaftar pada akun ${_roleLabel(existingRole)}. Setiap peran wajib menggunakan akun terpisah.';
       return false;
     }
+    final remote = await _tryRemoteRegister({
+      'role': 'customer',
+      'name': name.trim(),
+      'email': normalizedEmail,
+      'phone': phone.trim().isEmpty ? '080000000000' : phone.trim(),
+      'password': password,
+    });
+    if (remote != null) return remote;
     final user = UserModel(
       id: 'usr_${DateTime.now().microsecondsSinceEpoch}',
       name: name.trim(),
@@ -367,6 +477,16 @@ class AuthRepository {
           'Email atau nomor telepon sudah terdaftar pada akun ${_roleLabel(existingRole)}. Setiap peran wajib menggunakan akun terpisah.';
       return false;
     }
+    final remote = await _tryRemoteRegister({
+      'role': 'seller',
+      'name': ownerName.trim(),
+      'store_name': storeName.trim(),
+      'email': normalizedEmail,
+      'phone': phone.trim(),
+      'address': address.trim().isEmpty ? '-' : address.trim(),
+      'password': password,
+    });
+    if (remote != null) return remote;
     final user = UserModel(
       id: 'seller_${DateTime.now().microsecondsSinceEpoch}',
       name: ownerName.trim(),
@@ -423,6 +543,17 @@ class AuthRepository {
           'Email atau nomor telepon sudah terdaftar pada akun ${_roleLabel(existingRole)}. Setiap peran wajib menggunakan akun terpisah.';
       return false;
     }
+    final remote = await _tryRemoteRegister({
+      'role': 'driver',
+      'name': fullName.trim(),
+      'email': normalizedEmail,
+      'phone': phone.trim(),
+      'vehicle_type': vehicleType.trim(),
+      'vehicle_name': vehicleName.trim(),
+      'plate_number': plateNumber.trim().toUpperCase(),
+      'password': password,
+    });
+    if (remote != null) return remote;
     final user = UserModel(
       id: 'driver_${DateTime.now().microsecondsSinceEpoch}',
       name: fullName.trim(),
@@ -463,19 +594,27 @@ class AuthRepository {
   Map<String, dynamic>? _findAccount(String email) {
     final identifier = email.trim().toLowerCase();
     final normalizedPhone = _normalizePhone(email);
+    Map<String, dynamic>? fallbackMatch;
     for (final account in _accounts) {
       if (_normalizeEmail(account['email'] as String? ?? '') == identifier ||
           (normalizedPhone.isNotEmpty &&
               _normalizePhone(account['phone'] as String? ?? '') ==
                   normalizedPhone)) {
-        return account;
+        final hasHash =
+            (account['passwordHash'] as String?)?.isNotEmpty ?? false;
+        if (hasHash) return account;
+        fallbackMatch ??= account;
       }
     }
-    return null;
+    return fallbackMatch;
   }
 
   Future<void> logout() async {
     await initialize();
+    if (ApiClient.instance.isEnabled && ApiClient.instance.token != null) {
+      await ApiClient.instance.post('/auth/logout');
+    }
+    await ApiClient.instance.saveToken(null);
     _currentUser = null;
     await LocalDatabase.instance.delete('auth.current_user');
   }

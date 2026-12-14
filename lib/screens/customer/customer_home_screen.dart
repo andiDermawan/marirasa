@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/presenters/customer/customer_home_presenter.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
@@ -10,7 +11,9 @@ import 'package:ui_marirasa/utils/formatters.dart';
 import 'package:ui_marirasa/widgets/top_up_wallet_dialog.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
-  const CustomerHomeScreen({super.key});
+  final ValueListenable<int>? activeTabNotifier;
+
+  const CustomerHomeScreen({super.key, this.activeTabNotifier});
 
   @override
   State<CustomerHomeScreen> createState() => _CustomerHomeScreenState();
@@ -40,6 +43,13 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
     super.initState();
     _presenter = CustomerHomePresenter()..attachView(this);
     _presenter.loadHomeData();
+    widget.activeTabNotifier?.addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    if (widget.activeTabNotifier?.value == 0) {
+      _presenter.loadHomeData();
+    }
   }
 
   void _startAutoScroll() {
@@ -64,6 +74,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
 
   @override
   void dispose() {
+    widget.activeTabNotifier?.removeListener(_onTabChanged);
     _carouselTimer?.cancel();
     _presenter.detachView();
     _searchCtrl.dispose();
@@ -102,26 +113,31 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Red gradient header
-              _buildHeader(),
-              const SizedBox(height: 16),
-              // Promo Carousel
-              _buildPromoCarousel(),
-              const SizedBox(height: 14),
-              // Balance & Coin section
-              _buildBalanceSection(),
-              const SizedBox(height: 18),
-              // Category Action Buttons
-              _buildQuickCategories(context),
-              const SizedBox(height: 22),
-              // DailyDishes Section
-              _buildDailyDishesSection(context),
-              const SizedBox(height: 32),
-            ],
+        child: RefreshIndicator(
+          color: AppColors.primary,
+          onRefresh: _presenter.loadHomeData,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Red gradient header
+                _buildHeader(),
+                const SizedBox(height: 16),
+                // Promo Carousel
+                _buildPromoCarousel(),
+                const SizedBox(height: 14),
+                // Balance & Coin section
+                _buildBalanceSection(),
+                const SizedBox(height: 18),
+                // Category Action Buttons
+                _buildQuickCategories(context),
+                const SizedBox(height: 22),
+                // DailyDishes Section
+                _buildDailyDishesSection(context),
+                const SizedBox(height: 32),
+              ],
+            ),
           ),
         ),
       ),

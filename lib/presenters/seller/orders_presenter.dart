@@ -20,7 +20,7 @@ class OrdersPresenter extends BasePresenter<OrdersView> {
     _sellerRepo.ordersNotifier.addListener(_onOrdersChanged);
   }
 
-  void _onOrdersChanged() => loadOrders();
+  void _onOrdersChanged() => loadOrders(showLoading: false, syncRemote: false);
 
   @override
   void detachView() {
@@ -28,42 +28,54 @@ class OrdersPresenter extends BasePresenter<OrdersView> {
     super.detachView();
   }
 
-  Future<void> loadOrders() async {
-    view?.showLoading();
+  Future<void> loadOrders({
+    bool showLoading = true,
+    bool syncRemote = true,
+  }) async {
+    if (showLoading) view?.showLoading();
     final currentStatus = tabs[selectedTabIndex];
-    final orders = await _sellerRepo.getOrdersByStatus(currentStatus);
-    view?.hideLoading();
-    view?.showTabs(tabs, selectedTabIndex);
-    view?.showOrders(orders);
+    try {
+      final orders = await _sellerRepo.getOrdersByStatus(
+        currentStatus,
+        syncRemote: syncRemote,
+      );
+      if (showLoading) view?.hideLoading();
+      view?.showTabs(tabs, selectedTabIndex);
+      view?.showOrders(orders);
+    } catch (_) {
+      if (showLoading) view?.hideLoading();
+      view?.showTabs(tabs, selectedTabIndex);
+      view?.showOrders(const []);
+    }
   }
 
   void onTabChanged(int index) {
     selectedTabIndex = index;
-    loadOrders();
+    loadOrders(syncRemote: false);
   }
 
   Future<void> acceptOrder(String orderId) async {
     await _sellerRepo.updateOrderStatus(orderId, 'Diproses');
     view?.showMessage('Pesanan diterima dan mulai diproses');
-    await loadOrders();
+    await loadOrders(showLoading: false, syncRemote: false);
   }
 
   Future<void> readyOrder(String orderId) async {
     await _sellerRepo.updateOrderStatus(orderId, 'Siap Diambil');
     view?.showMessage('Pesanan siap diambil kurir');
-    await loadOrders();
+    await loadOrders(showLoading: false, syncRemote: false);
   }
 
   Future<void> completeOrder(String orderId) async {
     await _sellerRepo.updateOrderStatus(orderId, 'Selesai');
     view?.showMessage('Pesanan selesai');
-    await loadOrders();
+    await loadOrders(showLoading: false, syncRemote: false);
   }
 
   Future<void> rejectOrder(String orderId) async {
     await _sellerRepo.rejectOrder(orderId);
     view?.showMessage('Pesanan ditolak');
-    await loadOrders();
+    await loadOrders(showLoading: false, syncRemote: false);
   }
 
   int getCountForTab(String tab) {

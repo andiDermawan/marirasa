@@ -21,12 +21,19 @@ class DriverDeliveryDetailPresenter
     _driverRepo.deliveriesNotifier.addListener(_onDeliveriesChanged);
   }
 
-  void _onDeliveriesChanged() => loadDetail();
+  void _onDeliveriesChanged() =>
+      loadDetail(showLoading: false, syncRemote: false);
 
-  Future<void> loadDetail() async {
-    view?.showLoading();
-    final delivery = await _driverRepo.getDeliveryByOrderId(orderId);
-    view?.hideLoading();
+  Future<void> loadDetail({
+    bool showLoading = true,
+    bool syncRemote = false,
+  }) async {
+    if (showLoading) view?.showLoading();
+    final delivery = await _driverRepo.getDeliveryByOrderId(
+      orderId,
+      syncRemote: syncRemote,
+    );
+    if (showLoading) view?.hideLoading();
     view?.showDelivery(delivery);
   }
 

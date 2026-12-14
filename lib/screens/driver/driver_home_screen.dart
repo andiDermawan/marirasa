@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/presenters/driver/driver_home_presenter.dart';
@@ -8,8 +9,13 @@ import 'package:ui_marirasa/utils/formatters.dart';
 
 class DriverHomeScreen extends StatefulWidget {
   final VoidCallback onNavigateToOrders;
+  final ValueListenable<int>? activeTabNotifier;
 
-  const DriverHomeScreen({super.key, required this.onNavigateToOrders});
+  const DriverHomeScreen({
+    super.key,
+    required this.onNavigateToOrders,
+    this.activeTabNotifier,
+  });
 
   @override
   State<DriverHomeScreen> createState() => _DriverHomeScreenState();
@@ -26,10 +32,22 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
     super.initState();
     _presenter = DriverHomePresenter()..attachView(this);
     _presenter.loadDashboard();
+    widget.activeTabNotifier?.addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    if (widget.activeTabNotifier?.value == 0) {
+      _presenter.loadDashboard(
+        showLoading: false,
+        syncRemote: true,
+        forceSync: true,
+      );
+    }
   }
 
   @override
   void dispose() {
+    widget.activeTabNotifier?.removeListener(_onTabChanged);
     _presenter.detachView();
     super.dispose();
   }
@@ -89,7 +107,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
               )
             : RefreshIndicator(
                 color: AppColors.primary,
-                onRefresh: _presenter.loadDashboard,
+                onRefresh: () => _presenter.loadDashboard(
+                  showLoading: false,
+                  syncRemote: true,
+                  forceSync: true,
+                ),
                 child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [

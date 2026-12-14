@@ -23,6 +23,12 @@ class DriverProfilePresenter extends BasePresenter<DriverProfileView> {
     view?.showProfile(profile);
   }
 
+  Future<void> refreshProfile() async {
+    await _driverRepo.refreshFromRemote(force: true);
+    final profile = _driverRepo.getDriverProfile();
+    view?.showProfile(profile);
+  }
+
   Future<void> updateProfile({
     required String name,
     required String phone,

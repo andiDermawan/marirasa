@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/presenters/customer/customer_profile_presenter.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
@@ -7,7 +8,9 @@ import 'package:ui_marirasa/widgets/app_image.dart';
 import 'package:ui_marirasa/widgets/top_up_wallet_dialog.dart';
 
 class CustomerProfileScreen extends StatefulWidget {
-  const CustomerProfileScreen({super.key});
+  final ValueListenable<int>? activeTabNotifier;
+
+  const CustomerProfileScreen({super.key, this.activeTabNotifier});
 
   @override
   State<CustomerProfileScreen> createState() => _CustomerProfileScreenState();
@@ -26,10 +29,18 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
     super.initState();
     _presenter = CustomerProfilePresenter()..attachView(this);
     _presenter.loadProfile();
+    widget.activeTabNotifier?.addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    if (widget.activeTabNotifier?.value == 4) {
+      _presenter.refreshProfile();
+    }
   }
 
   @override
   void dispose() {
+    widget.activeTabNotifier?.removeListener(_onTabChanged);
     _presenter.detachView();
     super.dispose();
   }
@@ -90,8 +101,12 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
         ],
         elevation: 0.5,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+      body: RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: _presenter.refreshProfile,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -292,6 +307,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
             ),
             const SizedBox(height: 24),
           ],
+          ),
         ),
       ),
     );

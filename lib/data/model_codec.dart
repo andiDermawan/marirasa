@@ -185,12 +185,28 @@ class ModelCodec {
     'notes': value.notes,
   };
 
-  static CartItemModel cartItemFromJson(Map<String, dynamic> json) =>
-      CartItemModel(
-        product: productFromJson(_map(json['product'])),
-        quantity: _int(json, 'quantity', fallback: 1),
-        notes: _string(json, 'notes'),
-      );
+  static CartItemModel cartItemFromJson(Map<String, dynamic> json) {
+    final rawProduct = json['product'];
+    final product = rawProduct is Map
+        ? productFromJson(Map<String, dynamic>.from(rawProduct))
+        : ProductItemModel(
+            id: _string(json, 'productId'),
+            storeId: _string(json, 'storeId', fallback: 's1'),
+            name: _string(json, 'name'),
+            subtitle: '',
+            price: _double(json, 'unitPrice'),
+            imagePath: _string(
+              json,
+              'imagePath',
+              fallback: 'assets/images/ayam_ketumbar.png',
+            ),
+          );
+    return CartItemModel(
+      product: product,
+      quantity: _int(json, 'quantity', fallback: 1),
+      notes: _string(json, 'notes'),
+    );
+  }
 
   static Map<String, dynamic> customerOrderToJson(CustomerOrderModel value) => {
     'orderId': value.orderId,
@@ -209,6 +225,10 @@ class ModelCodec {
     'deliveryFee': value.deliveryFee,
     'createdAt': value.createdAt.toIso8601String(),
     if (value.store != null) 'store': storeToJson(value.store!),
+    if (value.assignedDriverName != null)
+      'assignedDriverName': value.assignedDriverName,
+    if (value.assignedVehicleInfo != null)
+      'assignedVehicleInfo': value.assignedVehicleInfo,
   };
 
   static CustomerOrderModel customerOrderFromJson(Map<String, dynamic> json) =>
@@ -234,6 +254,8 @@ class ModelCodec {
         store: json['store'] == null
             ? null
             : storeFromJson(_map(json['store'])),
+        assignedDriverName: json['assignedDriverName']?.toString(),
+        assignedVehicleInfo: json['assignedVehicleInfo']?.toString(),
       );
 
   static Map<String, dynamic> chatToJson(CustomerChatModel value) => {
@@ -396,7 +418,7 @@ class ModelCodec {
   );
 
   static Map<String, dynamic> _map(Object? value) =>
-      Map<String, dynamic>.from(value as Map);
+      value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
 
   static List<dynamic> _list(Map<String, dynamic> json, String key) =>
       (json[key] as List?) ?? const [];

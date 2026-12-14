@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/presenters/driver/driver_earnings_presenter.dart';
@@ -5,7 +6,9 @@ import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/utils/formatters.dart';
 
 class DriverEarningsScreen extends StatefulWidget {
-  const DriverEarningsScreen({super.key});
+  final ValueListenable<int>? activeTabNotifier;
+
+  const DriverEarningsScreen({super.key, this.activeTabNotifier});
 
   @override
   State<DriverEarningsScreen> createState() => _DriverEarningsScreenState();
@@ -24,10 +27,18 @@ class _DriverEarningsScreenState extends State<DriverEarningsScreen>
     super.initState();
     _presenter = DriverEarningsPresenter()..attachView(this);
     _presenter.loadReport();
+    widget.activeTabNotifier?.addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    if (widget.activeTabNotifier?.value == 3) {
+      _presenter.loadReport(showLoading: false, syncRemote: true);
+    }
   }
 
   @override
   void dispose() {
+    widget.activeTabNotifier?.removeListener(_onTabChanged);
     _presenter.detachView();
     super.dispose();
   }
@@ -206,8 +217,13 @@ class _DriverEarningsScreenState extends State<DriverEarningsScreen>
           ? const Center(
               child: CircularProgressIndicator(color: AppColors.primary),
             )
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+          : RefreshIndicator(
+              color: AppColors.primary,
+              onRefresh: () =>
+                  _presenter.loadReport(showLoading: false, syncRemote: true),
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -423,6 +439,7 @@ class _DriverEarningsScreenState extends State<DriverEarningsScreen>
                   else
                     ...(report?.transactions ?? []).map(_buildTransactionTile),
                 ],
+                ),
               ),
             ),
     );

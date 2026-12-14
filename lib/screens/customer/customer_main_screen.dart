@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:ui_marirasa/data/customer_repository.dart';
 import 'package:ui_marirasa/models/customer_models.dart';
 import 'package:ui_marirasa/presenters/customer/customer_main_presenter.dart';
 import 'package:ui_marirasa/screens/customer/customer_chat_screen.dart';
@@ -8,6 +11,7 @@ import 'package:ui_marirasa/screens/customer/customer_profile_screen.dart';
 import 'package:ui_marirasa/screens/customer/delivery_checkout_screen.dart';
 import 'package:ui_marirasa/screens/customer/restaurant_detail_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
+import 'package:ui_marirasa/utils/auto_refresh_controller.dart';
 import 'package:ui_marirasa/widgets/marirasa_bag_icon.dart';
 
 class CustomerMainScreen extends StatefulWidget {
@@ -22,27 +26,46 @@ class _CustomerMainScreenState extends State<CustomerMainScreen>
     implements CustomerMainView {
   late int _currentIndex;
   late final CustomerMainPresenter _presenter;
+  late final ValueNotifier<int> _activeTabNotifier;
+  late final AutoRefreshController _autoRefresh;
   int _cartCount = 0;
 
-  final List<Widget> _screens = const [
-    CustomerHomeScreen(),
-    CustomerOrdersScreen(),
-    SizedBox(), // Placeholder for center bag button
-    CustomerChatScreen(),
-    CustomerProfileScreen(),
-  ];
+  late final List<Widget> _screens;
 
   @override
   void initState() {
     super.initState();
-    _currentIndex = 0;
+    _currentIndex = widget.initialIndex.clamp(0, 4).toInt();
+    _activeTabNotifier = ValueNotifier<int>(_currentIndex);
+    _autoRefresh = AutoRefreshController(
+      interval: const Duration(seconds: 10),
+      onRefresh: _onAutoRefresh,
+    )..start();
+    _autoRefresh.setActive(_currentIndex == 1 || _currentIndex == 3);
+    _screens = [
+      CustomerHomeScreen(activeTabNotifier: _activeTabNotifier),
+      CustomerOrdersScreen(activeTabNotifier: _activeTabNotifier),
+      const SizedBox(), // Placeholder for center bag button
+      CustomerChatScreen(activeTabNotifier: _activeTabNotifier),
+      CustomerProfileScreen(activeTabNotifier: _activeTabNotifier),
+    ];
     _presenter = CustomerMainPresenter(initialTab: widget.initialIndex)
       ..attachView(this);
     _presenter.initialize();
   }
 
+  Future<void> _onAutoRefresh() async {
+    if (_currentIndex == 1) {
+      await CustomerRepository().refreshOrdersFromRemote();
+    } else if (_currentIndex == 3) {
+      await CustomerRepository().syncCourierChatsFromRemote();
+    }
+  }
+
   @override
   void dispose() {
+    _autoRefresh.dispose();
+    _activeTabNotifier.dispose();
     _presenter.detachView();
     super.dispose();
   }
@@ -54,7 +77,14 @@ class _CustomerMainScreenState extends State<CustomerMainScreen>
 
   @override
   void showSelectedTab(int index) {
-    if (mounted) setState(() => _currentIndex = index);
+    if (mounted) {
+      setState(() => _currentIndex = index);
+      _activeTabNotifier.value = index;
+      _autoRefresh.setActive(index == 1 || index == 3);
+      if (index == 1 || index == 3) {
+        unawaited(_autoRefresh.triggerRefresh());
+      }
+    }
   }
 
   @override

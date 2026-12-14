@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/data/driver_repository.dart';
 import 'package:ui_marirasa/models/models.dart';
@@ -5,7 +6,9 @@ import 'package:ui_marirasa/presenters/seller/orders_presenter.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 
 class OrdersScreen extends StatefulWidget {
-  const OrdersScreen({super.key});
+  final ValueListenable<int>? activeTabNotifier;
+
+  const OrdersScreen({super.key, this.activeTabNotifier});
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
@@ -28,6 +31,13 @@ class _OrdersScreenState extends State<OrdersScreen>
     _tabController = TabController(length: _tabs.length, vsync: this);
     _tabController.addListener(_handleTabSelection);
     _presenter.loadOrders();
+    widget.activeTabNotifier?.addListener(_onParentTabChanged);
+  }
+
+  void _onParentTabChanged() {
+    if (widget.activeTabNotifier?.value == 1) {
+      _presenter.loadOrders(showLoading: false, syncRemote: true);
+    }
   }
 
   void _handleTabSelection() {
@@ -39,6 +49,7 @@ class _OrdersScreenState extends State<OrdersScreen>
 
   @override
   void dispose() {
+    widget.activeTabNotifier?.removeListener(_onParentTabChanged);
     _tabController.removeListener(_handleTabSelection);
     _tabController.dispose();
     _presenter.detachView();
@@ -185,40 +196,54 @@ class _OrdersScreenState extends State<OrdersScreen>
   }
 
   Widget _buildOrderList(List<OrderModel> orders) {
-    if (orders.isEmpty) return _buildEmptyState();
-
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: orders.length,
-      itemBuilder: (context, index) {
-        final order = orders[index];
-        return _OrderCard(
-          order: order,
-          onAccept: () => _presenter.acceptOrder(order.orderId),
-          onReady: () => _presenter.readyOrder(order.orderId),
-          onComplete: () => _presenter.completeOrder(order.orderId),
-          onReject: () => _presenter.rejectOrder(order.orderId),
-        );
-      },
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: () =>
+          _presenter.loadOrders(showLoading: false, syncRemote: true),
+      child: orders.isEmpty
+          ? _buildEmptyState()
+          : ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              itemCount: orders.length,
+              itemBuilder: (context, index) {
+                final order = orders[index];
+                return _OrderCard(
+                  order: order,
+                  onAccept: () => _presenter.acceptOrder(order.orderId),
+                  onReady: () => _presenter.readyOrder(order.orderId),
+                  onComplete: () => _presenter.completeOrder(order.orderId),
+                  onReject: () => _presenter.rejectOrder(order.orderId),
+                );
+              },
+            ),
     );
   }
 
   Widget _buildEmptyState() {
-    return const Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.receipt_long_outlined,
-            size: 60,
-            color: AppColors.textLight,
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: SizedBox(
+          height: constraints.maxHeight,
+          child: const Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.receipt_long_outlined,
+                  size: 60,
+                  color: AppColors.textLight,
+                ),
+                SizedBox(height: 12),
+                Text(
+                  'Belum ada pesanan',
+                  style: TextStyle(color: AppColors.textGrey, fontSize: 15),
+                ),
+              ],
+            ),
           ),
-          SizedBox(height: 12),
-          Text(
-            'Belum ada pesanan',
-            style: TextStyle(color: AppColors.textGrey, fontSize: 15),
-          ),
-        ],
+        ),
       ),
     );
   }

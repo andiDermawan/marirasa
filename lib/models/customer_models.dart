@@ -125,6 +125,40 @@ class CustomerChatModel {
   });
 }
 
+class CustomerChatThreadModel {
+  final String threadKey;
+  final String contactName;
+  final String lastMessage;
+  final String lastTime;
+  final String avatarPath;
+  final int unreadCount;
+  final bool isMerchant;
+  final bool isCourier;
+  final bool isPromo;
+  final String? orderId;
+  final String? driverId;
+  final String? chatId;
+  final String? orderStatus;
+  final String? storeName;
+
+  const CustomerChatThreadModel({
+    required this.threadKey,
+    required this.contactName,
+    required this.lastMessage,
+    required this.lastTime,
+    required this.avatarPath,
+    this.unreadCount = 0,
+    this.isMerchant = false,
+    this.isCourier = false,
+    this.isPromo = false,
+    this.orderId,
+    this.driverId,
+    this.chatId,
+    this.orderStatus,
+    this.storeName,
+  });
+}
+
 class CustomerWalletInfo {
   final double balance;
   final int coins;
@@ -352,6 +386,8 @@ class CustomerOrderModel {
   final String paymentMethod;
   final double deliveryFee;
   final DateTime createdAt;
+  final String? assignedDriverName;
+  final String? assignedVehicleInfo;
 
   CustomerOrderModel({
     required this.orderId,
@@ -370,6 +406,8 @@ class CustomerOrderModel {
     this.paymentMethod = '',
     this.deliveryFee = 0,
     DateTime? createdAt,
+    this.assignedDriverName,
+    this.assignedVehicleInfo,
   }) : createdAt = createdAt ?? DateTime.now();
 
   CustomerOrderModel copyWith({
@@ -389,6 +427,8 @@ class CustomerOrderModel {
     String? paymentMethod,
     double? deliveryFee,
     DateTime? createdAt,
+    String? assignedDriverName,
+    String? assignedVehicleInfo,
   }) {
     return CustomerOrderModel(
       orderId: orderId ?? this.orderId,
@@ -407,6 +447,8 @@ class CustomerOrderModel {
       paymentMethod: paymentMethod ?? this.paymentMethod,
       deliveryFee: deliveryFee ?? this.deliveryFee,
       createdAt: createdAt ?? this.createdAt,
+      assignedDriverName: assignedDriverName ?? this.assignedDriverName,
+      assignedVehicleInfo: assignedVehicleInfo ?? this.assignedVehicleInfo,
     );
   }
 }

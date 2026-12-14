@@ -181,21 +181,39 @@ class _NearbyStoresScreenState extends State<NearbyStoresScreen>
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-                : _stores.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Tidak ada toko ditemukan',
-                          style: TextStyle(color: AppColors.textGrey, fontSize: 14),
-                        ),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: _stores.length,
-                        itemBuilder: (context, index) {
-                          final store = _stores[index];
-                          return _buildStoreCard(context, store);
-                        },
-                      ),
+                : RefreshIndicator(
+                    color: AppColors.primary,
+                    onRefresh: () => _presenter.loadStores(showLoading: false),
+                    child: _stores.isEmpty
+                        ? LayoutBuilder(
+                            builder: (context, constraints) =>
+                                SingleChildScrollView(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  child: SizedBox(
+                                    height: constraints.maxHeight,
+                                    child: const Center(
+                                      child: Text(
+                                        'Tidak ada toko ditemukan',
+                                        style: TextStyle(
+                                          color: AppColors.textGrey,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                          )
+                        : ListView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.all(16),
+                            itemCount: _stores.length,
+                            itemBuilder: (context, index) {
+                              final store = _stores[index];
+                              return _buildStoreCard(context, store);
+                            },
+                          ),
+                  ),
           ),
         ],
       ),

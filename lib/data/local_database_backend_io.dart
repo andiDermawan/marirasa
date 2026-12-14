@@ -463,7 +463,9 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
     }
     if (key == 'seller.menus' || key.endsWith('.menus')) {
       final sellerId = _sellerIdFromKey(key);
-      final storeId = _storeIdForSeller(sellerId);
+      final existingStore = await _sellerStore(db, sellerId);
+      final storeId =
+          existingStore?['id']?.toString() ?? _storeIdForSeller(sellerId);
       final rows = await db.query(
         'products',
         where: 'store_id = ? AND menu_id IS NOT NULL',
@@ -767,6 +769,7 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
         store['sellerId']?.toString() ?? seededStoreOwners[storeId];
     if (sellerId != null && sellerId.isNotEmpty) {
       await _ensureUser(db, sellerId);
+      await _detachSellerFromOtherStores(db, sellerId, id);
     }
     final category = _string(store, 'category');
     final categoryId = category.isEmpty
@@ -1059,7 +1062,9 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
     String sellerId,
     Object? data,
   ) async {
-    final storeId = _storeIdForSeller(sellerId);
+    final existingStore = await _sellerStore(db, sellerId);
+    final storeId =
+        existingStore?['id']?.toString() ?? _storeIdForSeller(sellerId);
     await _ensureUser(db, sellerId);
     await _ensureStore(db, storeId, sellerId: sellerId);
     final menus = _list(data);
@@ -1114,8 +1119,11 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
   ) async {
     if (data is! Map) return;
     final profile = _map(data);
-    final storeId = _storeIdForSeller(sellerId);
+    final existingStore = await _sellerStore(db, sellerId);
+    final storeId =
+        existingStore?['id']?.toString() ?? _storeIdForSeller(sellerId);
     await _ensureUser(db, sellerId);
+    await _detachSellerFromOtherStores(db, sellerId, storeId);
     await _ensureStore(db, storeId, sellerId: sellerId);
     final category = _string(profile, 'category');
     final categoryId = category.isEmpty
@@ -1224,9 +1232,47 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
     Object? data,
   ) async {
     await _ensureUser(db, sellerId);
+    final sellerStore = await _sellerStore(db, sellerId);
+    final resolvedStoreId =
+        sellerStore?['id']?.toString() ?? _storeIdForSeller(sellerId);
+    await _ensureStore(db, resolvedStoreId, sellerId: sellerId);
     final orders = _list(data);
+    final retainedIds = <String>[];
     for (var i = 0; i < orders.length; i++) {
-      await _writeOrder(db, _map(orders[i]), sellerId: sellerId, position: i);
+      final orderMap = _map(orders[i]);
+      final rawStoreId = _string(orderMap, 'storeId');
+      if (rawStoreId.isEmpty ||
+          (sellerId != 'seller_001' && rawStoreId == 's1')) {
+        orderMap['storeId'] = resolvedStoreId;
+      }
+      final orderId = _string(orderMap, 'orderId');
+      if (orderId.isNotEmpty) retainedIds.add(orderId);
+      await _writeOrder(
+        db,
+        orderMap,
+        sellerId: sellerId,
+        resolvedSellerStoreId: resolvedStoreId,
+        position: i,
+      );
+    }
+    final existingSellerOrders = await db.rawQuery(
+      '''
+      SELECT orders.id FROM orders
+      JOIN stores ON stores.id = orders.store_id
+      WHERE stores.seller_id = ? AND orders.seller_status IS NOT NULL
+      ''',
+      [sellerId],
+    );
+    for (final row in existingSellerOrders) {
+      final id = row['id'].toString();
+      if (!retainedIds.contains(id)) {
+        await db.update(
+          'orders',
+          {'seller_status': null},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      }
     }
   }
 
@@ -1235,6 +1281,7 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
     Map<String, dynamic> json, {
     String? customerId,
     String? sellerId,
+    String? resolvedSellerStoreId,
     String bucket = 'none',
     int position = 0,
   }) async {
@@ -1249,7 +1296,7 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
       fallback: _string(storeSnapshot, 'id'),
     );
     if (storeId.isEmpty && sellerId != null) {
-      storeId = _storeIdForSeller(sellerId);
+      storeId = resolvedSellerStoreId ?? _storeIdForSeller(sellerId);
     }
     if (storeId.isEmpty) {
       final storeName = _string(json, 'storeName');
@@ -1260,6 +1307,16 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
         limit: 1,
       );
       storeId = rows.isEmpty ? 's1' : rows.first['id'].toString();
+    }
+    if (sellerId != null) {
+      final targetStore = await _storeRow(db, storeId);
+      final targetOwner = targetStore?['seller_id']?.toString();
+      if (targetStore != null &&
+          targetOwner != null &&
+          targetOwner.isNotEmpty &&
+          targetOwner != sellerId) {
+        storeId = resolvedSellerStoreId ?? _storeIdForSeller(sellerId);
+      }
     }
     await _ensureStore(
       db,
@@ -1663,6 +1720,20 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
     });
   }
 
+  Future<void> _detachSellerFromOtherStores(
+    DatabaseExecutor db,
+    String sellerId,
+    String keepStoreId,
+  ) async {
+    if (sellerId.isEmpty) return;
+    await db.update(
+      'stores',
+      {'seller_id': null},
+      where: 'seller_id = ? AND id != ?',
+      whereArgs: [sellerId, keepStoreId],
+    );
+  }
+
   Future<void> _ensureStore(
     DatabaseExecutor db,
     String storeId, {
@@ -1673,11 +1744,22 @@ class _SqliteLocalDatabaseBackend implements LocalDatabaseBackend {
     if (storeId.isEmpty) return;
     final existing = await _storeRow(db, storeId);
     if (existing != null) return;
-    if (sellerId != null && sellerId.isNotEmpty) {
-      await _ensureUser(db, sellerId);
+    var assignedSellerId = sellerId;
+    if (assignedSellerId != null && assignedSellerId.isNotEmpty) {
+      await _ensureUser(db, assignedSellerId);
+      final owned = await db.query(
+        'stores',
+        columns: ['id'],
+        where: 'seller_id = ?',
+        whereArgs: [assignedSellerId],
+        limit: 1,
+      );
+      if (owned.isNotEmpty) {
+        assignedSellerId = null;
+      }
     }
     await _upsert(db, 'stores', 'id', storeId, {
-      'seller_id': sellerId,
+      'seller_id': assignedSellerId,
       'name': name,
       'description': '',
       'address': '',

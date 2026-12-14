@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/data/seller_repository.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
@@ -12,7 +13,9 @@ import 'package:ui_marirasa/models/models.dart';
 import 'package:ui_marirasa/presenters/seller/store_profile_presenter.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  final ValueListenable<int>? activeTabNotifier;
+
+  const ProfileScreen({super.key, this.activeTabNotifier});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -30,10 +33,18 @@ class _ProfileScreenState extends State<ProfileScreen>
     _presenter = StoreProfilePresenter()..attachView(this);
     _logoutPresenter = LogoutPresenter()..attachView(this);
     _presenter.loadProfile();
+    widget.activeTabNotifier?.addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    if (widget.activeTabNotifier?.value == 4) {
+      _presenter.refreshProfile();
+    }
   }
 
   @override
   void dispose() {
+    widget.activeTabNotifier?.removeListener(_onTabChanged);
     _presenter.detachView();
     _logoutPresenter.detachView();
     super.dispose();
@@ -131,8 +142,12 @@ class _ProfileScreenState extends State<ProfileScreen>
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+      body: RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () => _presenter.refreshProfile(),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
         child: Column(
           children: [
             // Profile card
@@ -333,6 +348,7 @@ class _ProfileScreenState extends State<ProfileScreen>
             ),
             const SizedBox(height: 24),
           ],
+          ),
         ),
       ),
     );

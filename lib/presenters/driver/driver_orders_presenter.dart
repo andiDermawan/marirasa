@@ -23,19 +23,35 @@ class DriverOrdersPresenter extends BasePresenter<DriverOrdersView> {
     _driverRepo.deliveriesNotifier.addListener(_onDeliveriesChanged);
   }
 
-  void _onDeliveriesChanged() => loadOrders();
+  void _onDeliveriesChanged() =>
+      loadOrders(showLoading: false, syncRemote: false);
 
-  Future<void> loadOrders() async {
-    view?.showLoading();
-    final available = await _driverRepo.getAvailableDeliveries();
-    final active = await _driverRepo.getActiveDeliveries();
-    final completed = await _driverRepo.getCompletedDeliveries();
-    view?.hideLoading();
-    view?.showOrders(
-      available: available,
-      active: active,
-      completed: completed,
-    );
+  Future<void> loadOrders({
+    bool showLoading = true,
+    bool syncRemote = true,
+    bool forceSync = false,
+  }) async {
+    if (showLoading) view?.showLoading();
+    try {
+      final available = await _driverRepo.getAvailableDeliveries(
+        syncRemote: syncRemote,
+        forceSync: forceSync,
+      );
+      final active = await _driverRepo.getActiveDeliveries(
+        syncRemote: false,
+      );
+      final completed = await _driverRepo.getCompletedDeliveries(
+        syncRemote: false,
+      );
+      if (showLoading) view?.hideLoading();
+      view?.showOrders(
+        available: available,
+        active: active,
+        completed: completed,
+      );
+    } catch (_) {
+      if (showLoading) view?.hideLoading();
+    }
   }
 
   void onTabChanged(int index) {

@@ -28,18 +28,18 @@ class ReportsPresenter extends BasePresenter<ReportsView> {
   ReportsPresenter({SellerRepository? sellerRepo})
     : _sellerRepo = sellerRepo ?? SellerRepository();
 
-  Future<void> loadReport() async {
-    view?.showLoading();
+  Future<void> loadReport({bool showLoading = true}) async {
+    if (showLoading) view?.showLoading();
     try {
       final report = await _sellerRepo.getSalesReport(selectedPeriod);
       final balance = await _sellerRepo.getWithdrawableBalance();
       final payouts = await _sellerRepo.getPayoutHistory();
-      view?.hideLoading();
+      if (showLoading) view?.hideLoading();
       view?.showPeriods(periods, selectedPeriod);
       view?.showReportData(report);
       view?.showPayoutInfo(balance: balance, payouts: payouts);
     } catch (_) {
-      view?.hideLoading();
+      if (showLoading) view?.hideLoading();
       view?.showError('Gagal memuat laporan penjualan');
     }
   }

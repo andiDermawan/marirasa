@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/models/models.dart';
@@ -6,8 +7,13 @@ import 'package:ui_marirasa/utils/formatters.dart';
 
 class HomeScreen extends StatefulWidget {
   final VoidCallback onNavigateToOrders;
+  final ValueListenable<int>? activeTabNotifier;
 
-  const HomeScreen({super.key, required this.onNavigateToOrders});
+  const HomeScreen({
+    super.key,
+    required this.onNavigateToOrders,
+    this.activeTabNotifier,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -23,10 +29,18 @@ class _HomeScreenState extends State<HomeScreen> implements DashboardView {
     super.initState();
     _presenter = DashboardPresenter()..attachView(this);
     _presenter.loadDashboard();
+    widget.activeTabNotifier?.addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    if (widget.activeTabNotifier?.value == 0) {
+      _presenter.loadDashboard(showLoading: false, syncRemote: true);
+    }
   }
 
   @override
   void dispose() {
+    widget.activeTabNotifier?.removeListener(_onTabChanged);
     _presenter.detachView();
     super.dispose();
   }
@@ -72,8 +86,13 @@ class _HomeScreenState extends State<HomeScreen> implements DashboardView {
             ? const Center(
                 child: CircularProgressIndicator(color: AppColors.primary),
               )
-            : CustomScrollView(
-                slivers: [
+            : RefreshIndicator(
+                color: AppColors.primary,
+                onRefresh: () =>
+                    _presenter.loadDashboard(showLoading: false, syncRemote: true),
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
                   // App bar
                   SliverToBoxAdapter(child: _buildAppBar()),
                   // Content
@@ -165,6 +184,7 @@ class _HomeScreenState extends State<HomeScreen> implements DashboardView {
                     ),
                   ),
                 ],
+                ),
               ),
       ),
     );

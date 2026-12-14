@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/presenters/driver/driver_orders_presenter.dart';
@@ -7,7 +8,9 @@ import 'package:ui_marirasa/utils/formatters.dart';
 import 'package:ui_marirasa/widgets/driver_complete_delivery_dialog.dart';
 
 class DriverOrdersScreen extends StatefulWidget {
-  const DriverOrdersScreen({super.key});
+  final ValueListenable<int>? activeTabNotifier;
+
+  const DriverOrdersScreen({super.key, this.activeTabNotifier});
 
   @override
   State<DriverOrdersScreen> createState() => _DriverOrdersScreenState();
@@ -34,10 +37,22 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen>
     });
     _presenter = DriverOrdersPresenter()..attachView(this);
     _presenter.loadOrders();
+    widget.activeTabNotifier?.addListener(_onParentTabChanged);
+  }
+
+  void _onParentTabChanged() {
+    if (widget.activeTabNotifier?.value == 1) {
+      _presenter.loadOrders(
+        showLoading: false,
+        syncRemote: true,
+        forceSync: true,
+      );
+    }
   }
 
   @override
   void dispose() {
+    widget.activeTabNotifier?.removeListener(_onParentTabChanged);
     _tabController.dispose();
     _presenter.detachView();
     super.dispose();
@@ -183,51 +198,64 @@ class _DriverOrdersScreenState extends State<DriverOrdersScreen>
     List<DeliveryOrderModel> list, {
     required String emptyMessage,
   }) {
-    if (list.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.local_shipping_outlined,
-              size: 60,
-              color: AppColors.textLight,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              emptyMessage,
-              style: const TextStyle(color: AppColors.textGrey, fontSize: 14),
-            ),
-          ],
-        ),
-      );
-    }
-
     return RefreshIndicator(
       color: AppColors.primary,
-      onRefresh: _presenter.loadOrders,
-      child: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: list.length,
-        itemBuilder: (context, index) {
-          final delivery = list[index];
-          return _DriverOrderCard(
-            delivery: delivery,
-            onTap: () => openDeliveryDetail(delivery.orderId),
-            onAccept: () => _presenter.acceptOrder(delivery.orderId),
-            onPickedUp: () => _presenter.markPickedUp(delivery.orderId),
-            onComplete: () => showCompleteDeliveryDialog(
-              context,
-              delivery,
-              (note) => _presenter.completeDelivery(
-                delivery.orderId,
-                note: note,
-              ),
-            ),
-          );
-        },
+      onRefresh: () => _presenter.loadOrders(
+        showLoading: false,
+        syncRemote: true,
+        forceSync: true,
       ),
+      child: list.isEmpty
+          ? LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: SizedBox(
+                  height: constraints.maxHeight,
+                  child: Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.local_shipping_outlined,
+                          size: 60,
+                          color: AppColors.textLight,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          emptyMessage,
+                          style: const TextStyle(
+                            color: AppColors.textGrey,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.all(16),
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: list.length,
+              itemBuilder: (context, index) {
+                final delivery = list[index];
+                return _DriverOrderCard(
+                  delivery: delivery,
+                  onTap: () => openDeliveryDetail(delivery.orderId),
+                  onAccept: () => _presenter.acceptOrder(delivery.orderId),
+                  onPickedUp: () => _presenter.markPickedUp(delivery.orderId),
+                  onComplete: () => showCompleteDeliveryDialog(
+                    context,
+                    delivery,
+                    (note) => _presenter.completeDelivery(
+                      delivery.orderId,
+                      note: note,
+                    ),
+                  ),
+                );
+              },
+            ),
     );
   }
 }

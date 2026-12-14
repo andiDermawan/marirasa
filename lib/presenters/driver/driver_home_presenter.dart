@@ -21,17 +21,24 @@ class DriverHomePresenter extends BasePresenter<DriverHomeView> {
   }
 
   void _onDataChanged() {
-    loadDashboard();
+    loadDashboard(showLoading: false, syncRemote: false);
   }
 
-  Future<void> loadDashboard() async {
-    view?.showLoading();
+  Future<void> loadDashboard({
+    bool showLoading = true,
+    bool syncRemote = true,
+    bool forceSync = false,
+  }) async {
+    if (showLoading) view?.showLoading();
     try {
-      final summary = await _driverRepo.getDashboardSummary();
-      view?.hideLoading();
+      final summary = await _driverRepo.getDashboardSummary(
+        syncRemote: syncRemote,
+        forceSync: forceSync,
+      );
+      if (showLoading) view?.hideLoading();
       view?.showDashboardData(summary);
     } catch (_) {
-      view?.hideLoading();
+      if (showLoading) view?.hideLoading();
       view?.showMessage('Gagal memuat beranda kurir', isError: true);
     }
   }

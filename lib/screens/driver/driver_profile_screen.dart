@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/presenters/auth/logout_presenter.dart';
@@ -9,8 +10,13 @@ import 'package:ui_marirasa/widgets/app_image.dart';
 
 class DriverProfileScreen extends StatefulWidget {
   final VoidCallback? onNavigateToOrders;
+  final ValueListenable<int>? activeTabNotifier;
 
-  const DriverProfileScreen({super.key, this.onNavigateToOrders});
+  const DriverProfileScreen({
+    super.key,
+    this.onNavigateToOrders,
+    this.activeTabNotifier,
+  });
 
   @override
   State<DriverProfileScreen> createState() => _DriverProfileScreenState();
@@ -28,10 +34,18 @@ class _DriverProfileScreenState extends State<DriverProfileScreen>
     _presenter = DriverProfilePresenter()..attachView(this);
     _logoutPresenter = LogoutPresenter()..attachView(this);
     _presenter.loadProfile();
+    widget.activeTabNotifier?.addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    if (widget.activeTabNotifier?.value == 4) {
+      _presenter.refreshProfile();
+    }
   }
 
   @override
   void dispose() {
+    widget.activeTabNotifier?.removeListener(_onTabChanged);
     _presenter.detachView();
     _logoutPresenter.detachView();
     super.dispose();
@@ -139,8 +153,12 @@ class _DriverProfileScreenState extends State<DriverProfileScreen>
         ),
         leadingWidth: 90,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+      body: RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: _presenter.refreshProfile,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
         child: Column(
           children: [
             // Driver identity card
@@ -401,6 +419,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen>
             ),
             const SizedBox(height: 24),
           ],
+          ),
         ),
       ),
     );

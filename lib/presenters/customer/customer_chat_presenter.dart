@@ -5,12 +5,12 @@ import 'package:ui_marirasa/presenters/base_presenter.dart';
 abstract class CustomerChatView {
   void showLoading();
   void hideLoading();
-  void showChats(List<CustomerChatModel> chats);
+  void showThreads(List<CustomerChatThreadModel> threads);
 }
 
 class CustomerChatPresenter extends BasePresenter<CustomerChatView> {
   final CustomerRepository _customerRepo;
-  List<CustomerChatModel> _allChats = [];
+  List<CustomerChatThreadModel> _allThreads = [];
   String _currentQuery = '';
 
   CustomerChatPresenter({CustomerRepository? customerRepo})
@@ -18,41 +18,51 @@ class CustomerChatPresenter extends BasePresenter<CustomerChatView> {
     _customerRepo.chatsNotifier.addListener(_onChatsChanged);
   }
 
-  void _onChatsChanged() => loadChats();
+  void _onChatsChanged() => loadChats(showLoading: false, syncRemote: false);
 
-  Future<void> loadChats() async {
-    view?.showLoading();
-    _allChats = await _customerRepo.getChats();
-    view?.hideLoading();
+  Future<void> loadChats({
+    bool showLoading = true,
+    bool syncRemote = false,
+  }) async {
+    if (showLoading) view?.showLoading();
+    _allThreads = await _customerRepo.getChatThreads(syncRemote: syncRemote);
+    if (showLoading) view?.hideLoading();
     searchChats(_currentQuery);
   }
 
   void searchChats(String query) {
     _currentQuery = query;
-    if (query.trim().isEmpty) {
-      view?.showChats(_allChats);
+    final trimmed = query.trim().toLowerCase();
+    if (trimmed.isEmpty) {
+      view?.showThreads(_allThreads);
       return;
     }
-    final filtered = _allChats.where((c) {
-      return c.sender.toLowerCase().contains(query.toLowerCase()) ||
-          c.message.toLowerCase().contains(query.toLowerCase());
+    final filtered = _allThreads.where((c) {
+      return c.contactName.toLowerCase().contains(trimmed) ||
+          c.lastMessage.toLowerCase().contains(trimmed) ||
+          (c.orderId?.toLowerCase().contains(trimmed) ?? false) ||
+          (c.storeName?.toLowerCase().contains(trimmed) ?? false);
     }).toList();
-    view?.showChats(filtered);
+    view?.showThreads(filtered);
   }
 
-  Future<void> markRead(String chatId) async {
-    await _customerRepo.markChatRead(chatId);
-  }
-
-  Future<void> replyToChat(CustomerChatModel chat, String text) async {
-    if (!chat.isCourier) return;
-    await _customerRepo.addCustomerReply(
-      recipientName: chat.sender,
-      message: text,
-      isCourier: true,
-      orderId: chat.orderId,
-      driverId: chat.driverId,
+  Future<void> markThreadRead(CustomerChatThreadModel thread) async {
+    await _customerRepo.markThreadRead(
+      orderId: thread.orderId,
+      chatId: thread.chatId,
     );
+  }
+
+  Future<void> deleteThread(CustomerChatThreadModel thread) async {
+    await _customerRepo.deleteChatThread(
+      orderId: thread.orderId,
+      chatId: thread.chatId,
+      threadKey: thread.threadKey,
+    );
+  }
+
+  Future<void> clearAllThreads() async {
+    await _customerRepo.clearAllChatThreads();
   }
 
   @override

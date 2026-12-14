@@ -19,13 +19,13 @@ class MenuPresenter extends BasePresenter<MenuView> {
   MenuPresenter({SellerRepository? sellerRepo})
       : _sellerRepo = sellerRepo ?? SellerRepository();
 
-  Future<void> loadMenus() async {
-    view?.showLoading();
+  Future<void> loadMenus({bool showLoading = true}) async {
+    if (showLoading) view?.showLoading();
     final menus = await _sellerRepo.getMenus(
       category: selectedCategory,
       query: searchQuery,
     );
-    view?.hideLoading();
+    if (showLoading) view?.hideLoading();
     view?.showCategories(categories, selectedCategory);
     view?.showMenus(menus);
   }

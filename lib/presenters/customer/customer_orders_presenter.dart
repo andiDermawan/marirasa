@@ -34,7 +34,7 @@ class CustomerOrdersPresenter extends BasePresenter<CustomerOrdersView> {
   }
 
   Future<void> _refreshOrdersAndNotify() async {
-    await loadOrders(showLoading: false);
+    await loadOrders(showLoading: false, syncRemote: false);
     if (!_ordersChanged.isClosed) {
       _ordersChanged.add(++_changeVersion);
     }
@@ -47,15 +47,26 @@ class CustomerOrdersPresenter extends BasePresenter<CustomerOrdersView> {
     _ordersChanged.close();
   }
 
-  Future<void> loadOrders({bool showLoading = true}) async {
+  Future<void> loadOrders({
+    bool showLoading = true,
+    bool syncRemote = true,
+  }) async {
     if (showLoading) view?.showLoading();
-    final active = await _customerRepo.getActiveOrders();
-    final history = await _customerRepo.getHistoryOrders();
-    _activeOrders = active;
-    _historyOrders = history;
-    if (showLoading) view?.hideLoading();
-    view?.showActiveOrders(active);
-    view?.showHistoryOrders(history);
+    try {
+      final active = await _customerRepo.getActiveOrders(
+        syncRemote: syncRemote,
+      );
+      final history = await _customerRepo.getHistoryOrders(
+        syncRemote: syncRemote,
+      );
+      _activeOrders = active;
+      _historyOrders = history;
+      if (showLoading) view?.hideLoading();
+      view?.showActiveOrders(active);
+      view?.showHistoryOrders(history);
+    } catch (_) {
+      if (showLoading) view?.hideLoading();
+    }
   }
 
   Future<void> completeOrder(String orderId) async {

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/data/driver_repository.dart';
 import 'package:ui_marirasa/models/driver_models.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
+import 'package:ui_marirasa/utils/auto_refresh_controller.dart';
 import 'package:ui_marirasa/utils/formatters.dart';
 import 'package:ui_marirasa/widgets/app_image.dart';
 
@@ -18,6 +21,7 @@ class _DriverChatRoomScreenState extends State<DriverChatRoomScreen> {
   final DriverRepository _driverRepo = DriverRepository();
   final _msgCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
+  late final AutoRefreshController _autoRefresh;
   DeliveryOrderModel? _delivery;
 
   static const _quickReplies = [
@@ -43,15 +47,25 @@ class _DriverChatRoomScreenState extends State<DriverChatRoomScreen> {
   void initState() {
     super.initState();
     _driverRepo.chatNotifier.addListener(_onChatUpdated);
-    _initRoom();
+    _autoRefresh = AutoRefreshController(
+      interval: const Duration(seconds: 5),
+      onRefresh: _refreshMessages,
+    )..start();
+    unawaited(_initRoom());
   }
 
   Future<void> _initRoom() async {
     final delivery = await _driverRepo.getDeliveryByOrderId(widget.orderId);
+    await _refreshMessages();
     await _driverRepo.markOrderChatRead(widget.orderId);
     if (!mounted) return;
     setState(() => _delivery = delivery);
     _scrollToBottom();
+  }
+
+  Future<void> _refreshMessages() async {
+    await _driverRepo.getMessagesForOrder(widget.orderId);
+    if (mounted) setState(() {});
   }
 
   void _onChatUpdated() {
@@ -69,6 +83,7 @@ class _DriverChatRoomScreenState extends State<DriverChatRoomScreen> {
 
   @override
   void dispose() {
+    _autoRefresh.dispose();
     _driverRepo.chatNotifier.removeListener(_onChatUpdated);
     _msgCtrl.dispose();
     _scrollCtrl.dispose();
@@ -84,6 +99,40 @@ class _DriverChatRoomScreenState extends State<DriverChatRoomScreen> {
       message: text,
     );
     _scrollToBottom();
+  }
+
+  Future<void> _confirmDeleteChat() async {
+    final customerName = _delivery?.customerName ?? 'Pelanggan MariRasa';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Riwayat Chat?'),
+        content: Text(
+          'Semua pesan dalam riwayat chat dengan $customerName akan dihapus.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _driverRepo.deleteChatThread(widget.orderId);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Riwayat chat $customerName dihapus')),
+    );
+    Navigator.of(context).pop();
   }
 
   @override
@@ -138,6 +187,32 @@ class _DriverChatRoomScreenState extends State<DriverChatRoomScreen> {
             ),
           ],
         ),
+        actions: [
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, color: AppColors.textDark),
+            onSelected: (value) {
+              if (value == 'delete') {
+                _confirmDeleteChat();
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem<String>(
+                value: 'delete',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.delete_outline,
+                      color: AppColors.primary,
+                      size: 20,
+                    ),
+                    SizedBox(width: 8),
+                    Flexible(child: Text('Hapus Riwayat Chat')),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -251,13 +326,17 @@ class _DriverChatRoomScreenState extends State<DriverChatRoomScreen> {
                     ),
                   );
                 }
-                return ListView.builder(
-                  controller: _scrollCtrl,
-                  padding: const EdgeInsets.all(16),
-                  itemCount: messages.length,
-                  itemBuilder: (context, idx) {
-                    final msg = messages[idx];
-                    final isCourier = msg['isCourier'] == true;
+                return RefreshIndicator(
+                  color: AppColors.primary,
+                  onRefresh: _refreshMessages,
+                  child: ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    controller: _scrollCtrl,
+                    padding: const EdgeInsets.all(16),
+                    itemCount: messages.length,
+                    itemBuilder: (context, idx) {
+                      final msg = messages[idx];
+                      final isCourier = msg['isCourier'] == true;
                     return Align(
                       alignment: isCourier
                           ? Alignment.centerRight
@@ -326,6 +405,7 @@ class _DriverChatRoomScreenState extends State<DriverChatRoomScreen> {
                       ),
                     );
                   },
+                  ),
                 );
               },
             ),

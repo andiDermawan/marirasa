@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:ui_marirasa/data/seller_repository.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/screens/dashboard/home_screen.dart';
 import 'package:ui_marirasa/screens/orders/orders_screen.dart';
@@ -6,6 +9,7 @@ import 'package:ui_marirasa/screens/menu/menu_screen.dart';
 import 'package:ui_marirasa/screens/reports/reports_screen.dart';
 import 'package:ui_marirasa/screens/profile/profile_screen.dart';
 import 'package:ui_marirasa/presenters/seller/main_presenter.dart';
+import 'package:ui_marirasa/utils/auto_refresh_controller.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -18,31 +22,58 @@ class _MainScreenState extends State<MainScreen> implements SellerMainView {
   int _currentIndex = 0;
   int _ordersBadgeCount = 0;
   late final SellerMainPresenter _presenter;
+  late final ValueNotifier<int> _activeTabNotifier;
+  late final AutoRefreshController _autoRefresh;
   late final List<Widget> _screens;
 
   @override
   void initState() {
     super.initState();
+    _activeTabNotifier = ValueNotifier<int>(_currentIndex);
+    _autoRefresh = AutoRefreshController(
+      interval: const Duration(seconds: 10),
+      onRefresh: _onAutoRefresh,
+    )..start();
     _presenter = SellerMainPresenter()..attachView(this);
     _screens = [
-      HomeScreen(onNavigateToOrders: _presenter.openOrders),
-      const OrdersScreen(),
-      const MenuScreen(),
-      const ReportsScreen(),
-      const ProfileScreen(),
+      HomeScreen(
+        onNavigateToOrders: _presenter.openOrders,
+        activeTabNotifier: _activeTabNotifier,
+      ),
+      OrdersScreen(activeTabNotifier: _activeTabNotifier),
+      MenuScreen(activeTabNotifier: _activeTabNotifier),
+      ReportsScreen(activeTabNotifier: _activeTabNotifier),
+      ProfileScreen(activeTabNotifier: _activeTabNotifier),
     ];
     _presenter.initialize();
   }
 
+  Future<void> _onAutoRefresh() async {
+    if (_currentIndex == 0 || _currentIndex == 1) {
+      await SellerRepository().refreshOrdersFromRemote();
+    } else if (_currentIndex == 2) {
+      await SellerRepository().refreshMenusFromRemote();
+    }
+  }
+
   @override
   void dispose() {
+    _autoRefresh.dispose();
+    _activeTabNotifier.dispose();
     _presenter.detachView();
     super.dispose();
   }
 
   @override
   void showSelectedTab(int index) {
-    if (mounted) setState(() => _currentIndex = index);
+    if (mounted) {
+      setState(() => _currentIndex = index);
+      _activeTabNotifier.value = index;
+      _autoRefresh.setActive(index == 0 || index == 1 || index == 2);
+      if (index == 0 || index == 1) {
+        unawaited(_autoRefresh.triggerRefresh());
+      }
+    }
   }
 
   @override

@@ -21,25 +21,31 @@ class DriverEarningsPresenter extends BasePresenter<DriverEarningsView> {
     _driverRepo.profileNotifier.addListener(_onDataChanged);
   }
 
-  void _onDataChanged() => loadReport();
+  void _onDataChanged() => loadReport(showLoading: false, syncRemote: false);
 
-  Future<void> loadReport() async {
-    view?.showLoading();
+  Future<void> loadReport({
+    bool showLoading = true,
+    bool syncRemote = true,
+  }) async {
+    if (showLoading) view?.showLoading();
     try {
       final period = periods[selectedPeriodIndex];
-      final report = await _driverRepo.getEarningsReport(period);
-      view?.hideLoading();
+      final report = await _driverRepo.getEarningsReport(
+        period,
+        syncRemote: syncRemote,
+      );
+      if (showLoading) view?.hideLoading();
       view?.showPeriods(periods, period);
       view?.showReport(report);
     } catch (_) {
-      view?.hideLoading();
+      if (showLoading) view?.hideLoading();
       view?.showMessage('Gagal memuat laporan pendapatan', isError: true);
     }
   }
 
   void onPeriodChanged(int index) {
     selectedPeriodIndex = index;
-    loadReport();
+    loadReport(syncRemote: false);
   }
 
   Future<bool> withdraw({

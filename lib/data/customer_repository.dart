@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:ui_marirasa/data/api_client.dart';
 import 'package:ui_marirasa/data/auth_repository.dart';
 import 'package:ui_marirasa/data/driver_repository.dart';
 import 'package:ui_marirasa/data/local_database.dart';
@@ -35,10 +36,13 @@ class CustomerRepository {
   List<CustomerOrderModel> _activeOrders = List.from(mockActiveOrders);
   List<CustomerOrderModel> _historyOrders = List.from(mockHistoryOrders);
   List<CustomerChatModel> _chats = List.from(mockCustomerChats);
+  final Map<String, List<Map<String, dynamic>>> _orderChats = {};
+  final Map<String, Set<String>> _deletedOrderMessageKeys = {};
   final Map<String, Map<String, dynamic>> _reviews = {};
   String _customerOwnerId = 'guest';
   Future<void>? _initialization;
   bool _initialized = false;
+  bool _syncingOrders = false;
 
   final ValueNotifier<int> walletNotifier = ValueNotifier<int>(0);
   final ValueNotifier<int> chatsNotifier = ValueNotifier<int>(0);
@@ -57,6 +61,8 @@ class CustomerRepository {
     _activeOrders = List.from(mockActiveOrders);
     _historyOrders = List.from(mockHistoryOrders);
     _chats = List.from(mockCustomerChats);
+    _orderChats.clear();
+    _deletedOrderMessageKeys.clear();
     _reviews.clear();
     _customerOwnerId = 'guest';
     _walletData = null;
@@ -65,6 +71,7 @@ class CustomerRepository {
     cartCountNotifier.value = 0;
     _initialization = null;
     _initialized = false;
+    _syncingOrders = false;
   }
 
   Future<void> _loadFromDatabase() async {
@@ -129,6 +136,21 @@ class CustomerRepository {
     } else {
       await _persistHistoryOrders();
     }
+    final savedOrderChats = await database.readJson(_userDataKey('order_chats'));
+    _orderChats.clear();
+    if (savedOrderChats is Map) {
+      savedOrderChats.forEach((orderId, list) {
+        if (list is List) {
+          _orderChats[orderId.toString()] = list
+              .whereType<Map>()
+              .map((entry) => Map<String, dynamic>.from(entry))
+              .toList();
+        }
+      });
+    }
+    _decodeDeletedChatKeys(
+      await database.readJson(_userDataKey('deleted_chat_keys')),
+    );
     if (chats is List) {
       _chats = chats
           .map(
@@ -198,6 +220,31 @@ class CustomerRepository {
     _userDataKey('chats'),
     _chats.map(ModelCodec.chatToJson).toList(),
   );
+
+  Future<void> _persistOrderChats() => LocalDatabase.instance.writeJson(
+    _userDataKey('order_chats'),
+    _orderChats,
+  );
+
+  Future<void> _persistDeletedChatKeys() => LocalDatabase.instance.writeJson(
+    _userDataKey('deleted_chat_keys'),
+    {
+      for (final entry in _deletedOrderMessageKeys.entries)
+        entry.key: entry.value.toList(),
+    },
+  );
+
+  void _decodeDeletedChatKeys(Object? raw) {
+    _deletedOrderMessageKeys.clear();
+    if (raw is! Map) return;
+    raw.forEach((orderId, list) {
+      if (list is List) {
+        _deletedOrderMessageKeys[orderId.toString()] = list
+            .map((e) => e.toString())
+            .toSet();
+      }
+    });
+  }
 
   Future<void> _persistCart() => LocalDatabase.instance.writeJson(
     _userDataKey('cart'),
@@ -269,6 +316,21 @@ class CustomerRepository {
     _historyOrders = historyOrders is List
         ? _decodeCustomerOrders(historyOrders)
         : _initialHistoryOrdersFor(nextOwnerId);
+    final savedOrderChats = await database.readJson(_userDataKey('order_chats'));
+    _orderChats.clear();
+    if (savedOrderChats is Map) {
+      savedOrderChats.forEach((orderId, list) {
+        if (list is List) {
+          _orderChats[orderId.toString()] = list
+              .whereType<Map>()
+              .map((entry) => Map<String, dynamic>.from(entry))
+              .toList();
+        }
+      });
+    }
+    _decodeDeletedChatKeys(
+      await database.readJson(_userDataKey('deleted_chat_keys')),
+    );
     _chats = chats is List
         ? chats
               .map(
@@ -313,6 +375,7 @@ class CustomerRepository {
     if (chats is! List) await _persistChats();
     if (wallet is! Map) await _persistWallet();
     if (cart is! Map) await _persistCart();
+    await syncWalletFromRemote();
   }
 
   final CustomerWalletInfo _demoWallet = const CustomerWalletInfo(
@@ -325,9 +388,44 @@ class CustomerRepository {
   CustomerWalletInfo getWalletInfo() =>
       _walletData ?? _initialWalletFor(_customerOwnerId);
 
+  Future<void> applyRemoteWallet(Map<String, dynamic> walletJson) async {
+    _walletData = CustomerWalletInfo(
+      balance: (walletJson['balance'] as num?)?.toDouble() ?? 0,
+      coins: (walletJson['coins'] as num?)?.toInt() ?? 0,
+      vouchersCount: (walletJson['vouchersCount'] as num?)?.toInt() ?? 0,
+    );
+    await _persistWallet();
+    walletNotifier.value++;
+  }
+
+  Future<void> syncWalletFromRemote() async {
+    if (!ApiClient.instance.isEnabled || ApiClient.instance.token == null) {
+      return;
+    }
+    final res = await ApiClient.instance.get('/auth/me');
+    if (res == null || res['statusCode'] != 200) return;
+    final walletJson = (res['data'] as Map<String, dynamic>)['wallet'];
+    if (walletJson is Map) {
+      await applyRemoteWallet(Map<String, dynamic>.from(walletJson));
+    }
+  }
+
   Future<bool> topUpWallet(double amount) async {
     await activateForCurrentUser();
     if (amount <= 0) return false;
+    if (ApiClient.instance.isEnabled && ApiClient.instance.token != null) {
+      final res = await ApiClient.instance.post('/wallet/topup', {
+        'amount': amount,
+      });
+      if (res != null) {
+        if (res['statusCode'] != 200) return false;
+        final walletJson = (res['data'] as Map<String, dynamic>)['wallet'];
+        if (walletJson is Map) {
+          await applyRemoteWallet(Map<String, dynamic>.from(walletJson));
+          return true;
+        }
+      }
+    }
     final previousWallet = _walletData;
     final currentWallet = getWalletInfo();
     _walletData = CustomerWalletInfo(
@@ -775,11 +873,100 @@ class CustomerRepository {
     await _persistStores();
   }
 
+  Future<void> _syncCatalogFromRemote() async {
+    if (!ApiClient.instance.isEnabled) return;
+    final storesRes = await ApiClient.instance.get('/stores');
+    if (storesRes != null && storesRes['statusCode'] == 200) {
+      final list = (storesRes['data'] as Map<String, dynamic>)['stores'];
+      if (list is List && list.isNotEmpty) {
+        _stores = list
+            .map(
+              (entry) => ModelCodec.storeFromJson(
+                Map<String, dynamic>.from(entry as Map),
+              ),
+            )
+            .toList();
+        await _persistStores();
+      }
+    }
+    final productsRes = await ApiClient.instance.get('/products');
+    if (productsRes != null && productsRes['statusCode'] == 200) {
+      final list = (productsRes['data'] as Map<String, dynamic>)['products'];
+      if (list is List) {
+        _products = list
+            .map(
+              (entry) => ModelCodec.productFromJson(
+                Map<String, dynamic>.from(entry as Map),
+              ),
+            )
+            .toList();
+        await _persistProducts();
+      }
+    }
+  }
+
+  String _ordersSignature(List<CustomerOrderModel> orders) =>
+      orders.map((o) => '${o.orderId}|${o.status}|${o.isCompleted}').join(';');
+
+  Future<bool> _syncOrdersFromRemote({required bool history}) async {
+    if (!ApiClient.instance.isEnabled || ApiClient.instance.token == null) {
+      return false;
+    }
+    final res = await ApiClient.instance.get(
+      history ? '/orders?type=history' : '/orders',
+    );
+    if (res == null || res['statusCode'] != 200) return false;
+    final list = (res['data'] as Map<String, dynamic>)['orders'];
+    if (list is! List) return false;
+    final parsed = _decodeCustomerOrders(list);
+    if (history) {
+      final changed =
+          _ordersSignature(_historyOrders) != _ordersSignature(parsed);
+      _historyOrders = parsed;
+      try {
+        await _persistHistoryOrders();
+      } catch (_) {}
+      return changed;
+    } else {
+      final changed =
+          _ordersSignature(_activeOrders) != _ordersSignature(parsed);
+      _activeOrders = parsed;
+      try {
+        await _persistActiveOrders();
+      } catch (_) {}
+      return changed;
+    }
+  }
+
+  Future<bool> refreshOrdersFromRemote({bool notifyIfChanged = true}) async {
+    await initialize();
+    if (!ApiClient.instance.isEnabled ||
+        ApiClient.instance.token == null ||
+        _syncingOrders) {
+      return false;
+    }
+    _syncingOrders = true;
+    try {
+      final activeChanged = await _syncOrdersFromRemote(history: false);
+      final historyChanged = await _syncOrdersFromRemote(history: true);
+      await syncWalletFromRemote();
+      final changed = activeChanged || historyChanged;
+      if (notifyIfChanged && changed) {
+        ordersNotifier.value++;
+      }
+      return changed;
+    } finally {
+      _syncingOrders = false;
+    }
+  }
+
   Future<List<StoreModel>> getNearbyStores({
     String filter = 'Semua',
     String query = '',
   }) async {
     await initialize();
+    await _syncCatalogFromRemote();
+    await syncWalletFromRemote();
     final q = query.trim().toLowerCase();
     Iterable<StoreModel> result = _stores.where((store) => store.isOpen);
 
@@ -837,6 +1024,13 @@ class CustomerRepository {
               orElse: () => _stores.first,
             )
             .id;
+
+    if (ApiClient.instance.isEnabled && ApiClient.instance.token != null) {
+      await ApiClient.instance.post('/orders/${order.orderId}/review', {
+        'store_rating': rating,
+        'comment': comment.trim(),
+      });
+    }
 
     _reviews[order.orderId] = {
       'orderId': order.orderId,
@@ -902,6 +1096,7 @@ class CustomerRepository {
 
   Future<List<ProductItemModel>> getPopularProducts() async {
     await initialize();
+    await _syncCatalogFromRemote();
     final openStoreIds = _stores
         .where((store) => store.isOpen)
         .map((store) => store.id)
@@ -941,6 +1136,7 @@ class CustomerRepository {
     bool includeUnavailable = false,
   }) async {
     await initialize();
+    await _syncCatalogFromRemote();
     return _products
         .where(
           (product) =>
@@ -952,14 +1148,24 @@ class CustomerRepository {
 
   // ────────────────────────── Orders & History ─────────────────────────────
 
-  Future<List<CustomerOrderModel>> getActiveOrders() async {
+  Future<List<CustomerOrderModel>> getActiveOrders({
+    bool syncRemote = true,
+  }) async {
     await initialize();
+    if (syncRemote) {
+      await _syncOrdersFromRemote(history: false);
+    }
     await _refreshOrderStatusesFromSellers();
     return List.from(_activeOrders);
   }
 
-  Future<List<CustomerOrderModel>> getHistoryOrders() async {
+  Future<List<CustomerOrderModel>> getHistoryOrders({
+    bool syncRemote = true,
+  }) async {
     await initialize();
+    if (syncRemote) {
+      await _syncOrdersFromRemote(history: true);
+    }
     await _refreshOrderStatusesFromSellers();
     return List.from(_historyOrders);
   }
@@ -1049,6 +1255,44 @@ class CustomerRepository {
     final lines = [(product: item, quantity: quantity)];
     _validateOrderItems(store, lines);
     final totalPrice = (item.price * quantity) + deliveryFee;
+    _ensureWalletCanPay(paymentMethod, totalPrice);
+
+    if (ApiClient.instance.isEnabled && ApiClient.instance.token != null) {
+      final res = await ApiClient.instance.post('/orders', {
+        'store_id': int.tryParse(store.id) ?? store.id,
+        'delivery_address': address,
+        'payment_method': paymentMethod,
+        'items': [
+          {
+            'product_id': int.tryParse(item.id) ?? item.id,
+            'quantity': quantity,
+          },
+        ],
+      });
+      if (res != null) {
+        if (res['statusCode'] == 201) {
+          final created = _decodeCustomerOrders(
+            ((res['data'] as Map<String, dynamic>)['orders'] as List?) ??
+                const [],
+          );
+          if (created.isNotEmpty) {
+            for (final o in created.reversed) {
+              _activeOrders.insert(0, o);
+            }
+            await _persistActiveOrders();
+            ordersNotifier.value++;
+            await syncWalletFromRemote();
+            return created.first;
+          }
+        } else {
+          final msg = (res['data'] as Map<String, dynamic>?)?['message']
+              ?.toString();
+          if (msg != null && msg.isNotEmpty) {
+            throw OrderValidationException(msg);
+          }
+        }
+      }
+    }
     await _chargeWallet(paymentMethod, totalPrice);
 
     try {
@@ -1136,6 +1380,48 @@ class CustomerRepository {
         .toList();
     _validateOrderItems(store, lines);
     final totalDue = cartTotal + deliveryFee;
+    _ensureWalletCanPay(paymentMethod, totalDue);
+
+    if (ApiClient.instance.isEnabled && ApiClient.instance.token != null) {
+      final res = await ApiClient.instance.post('/orders', {
+        'store_id': int.tryParse(store.id) ?? store.id,
+        'delivery_address': address,
+        'payment_method': paymentMethod,
+        'items': _cartItems
+            .map(
+              (ci) => {
+                'product_id': int.tryParse(ci.product.id) ?? ci.product.id,
+                'quantity': ci.quantity,
+                'notes': ci.notes,
+              },
+            )
+            .toList(),
+      });
+      if (res != null) {
+        if (res['statusCode'] == 201) {
+          final created = _decodeCustomerOrders(
+            ((res['data'] as Map<String, dynamic>)['orders'] as List?) ??
+                const [],
+          );
+          if (created.isNotEmpty) {
+            for (final o in created.reversed) {
+              _activeOrders.insert(0, o);
+            }
+            await _persistActiveOrders();
+            ordersNotifier.value++;
+            clearCart();
+            await syncWalletFromRemote();
+            return created.first;
+          }
+        } else {
+          final msg = (res['data'] as Map<String, dynamic>?)?['message']
+              ?.toString();
+          if (msg != null && msg.isNotEmpty) {
+            throw OrderValidationException(msg);
+          }
+        }
+      }
+    }
     await _chargeWallet(paymentMethod, totalDue);
 
     final readyCartItems = _cartItems
@@ -1441,9 +1727,394 @@ class CustomerRepository {
     }
   }
 
-  Future<List<CustomerChatModel>> getChats() async {
+  bool _isPlaceholderContactName(String raw) {
+    final cleaned = _normalizeCourierContactName(raw).toLowerCase();
+    final selfName = (AuthRepository().currentUser?.name ?? '').trim().toLowerCase();
+    return cleaned.isEmpty ||
+        cleaned == 'kurir' ||
+        cleaned == 'kurir marirasa' ||
+        cleaned.startsWith('mencari kurir') ||
+        (selfName.isNotEmpty && cleaned == selfName);
+  }
+
+  String _normalizeCourierContactName(String raw) {
+    var name = raw.trim();
+    if (name.toLowerCase().endsWith('(kurir)')) {
+      name = name.substring(0, name.length - 7).trim();
+    }
+    return name;
+  }
+
+  CustomerOrderModel? _findOrderByIdSync(String orderId) {
+    for (final o in [..._activeOrders, ..._historyOrders]) {
+      if (o.orderId == orderId) return o;
+    }
+    return null;
+  }
+
+  String _resolveCourierDisplayName({
+    required String? orderId,
+    String? preferredName,
+  }) {
+    final order = orderId == null ? null : _findOrderByIdSync(orderId);
+    final delivery = orderId == null
+        ? null
+        : DriverRepository().getDeliveryByOrderIdSync(orderId);
+    final candidates = <String?>[
+      order?.assignedDriverName,
+      delivery?.assignedDriverName,
+      preferredName,
+    ];
+    for (final entry in _chats) {
+      if (entry.orderId == orderId && entry.isCourier) {
+        candidates.add(entry.sender);
+      }
+    }
+    for (final candidate in candidates) {
+      if (candidate == null) continue;
+      final normalized = _normalizeCourierContactName(candidate);
+      if (normalized.isNotEmpty && !_isPlaceholderContactName(normalized)) {
+        return normalized;
+      }
+    }
+    return 'Kurir MariRasa';
+  }
+
+  String _formatNowTime() {
+    final now = DateTime.now();
+    return '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+  }
+
+  void _upsertOrderThreadSummary({
+    required String orderId,
+    required String contactName,
+    required String lastMessage,
+    required String time,
+    required bool isRead,
+    String? driverId,
+  }) {
+    String? resolvedDriverId = driverId;
+    if (resolvedDriverId == null || resolvedDriverId.isEmpty) {
+      for (final existing in _chats) {
+        if (existing.orderId == orderId &&
+            existing.driverId != null &&
+            existing.driverId!.isNotEmpty) {
+          resolvedDriverId = existing.driverId;
+          break;
+        }
+      }
+    }
+    _chats.removeWhere((c) => c.orderId == orderId);
+    _chats.insert(
+      0,
+      CustomerChatModel(
+        id: 'thread_$orderId',
+        sender: contactName,
+        message: lastMessage,
+        time: time,
+        avatarPath: 'assets/images/ahmad_kurir.png',
+        isRead: isRead,
+        isCourier: true,
+        orderId: orderId,
+        driverId: resolvedDriverId,
+      ),
+    );
+  }
+
+  Future<bool> _fetchOrderMessagesFromRemote(
+    CustomerOrderModel order, {
+    bool notifyIfChanged = false,
+  }) async {
+    if (!ApiClient.instance.isEnabled || ApiClient.instance.token == null) {
+      return false;
+    }
+    final res = await ApiClient.instance.get('/orders/${order.orderId}/chat');
+    if (res == null || res['statusCode'] != 200) return false;
+    final list = (res['data'] as Map<String, dynamic>)['messages'];
+    if (list is! List) return false;
+
+    final existingMsgs = _orderChats[order.orderId] ?? const [];
+    final readByKey = <String, bool>{
+      for (final m in existingMsgs)
+        '${m['id'] ?? ''}|${m['message'] ?? ''}|${m['time'] ?? ''}':
+            m['isRead'] == true,
+    };
+    final deletedKeys =
+        _deletedOrderMessageKeys[order.orderId] ?? const <String>{};
+
+    String? courierNameFromServer;
+    final parsed = <Map<String, dynamic>>[];
+    for (var i = 0; i < list.length; i++) {
+      final raw = list[i];
+      if (raw is! Map) continue;
+      final isMine = raw['isMine'] == true;
+      final senderRaw = raw['sender']?.toString().trim() ?? '';
+      final rawMessage = raw['message']?.toString() ?? '';
+      if (rawMessage.isEmpty) continue;
+      final time = raw['time']?.toString() ?? 'Baru saja';
+      final msgId = raw['id']?.toString() ?? '$i';
+      final key = '$msgId|$rawMessage|$time';
+      if (deletedKeys.contains(key)) continue;
+      if (!isMine &&
+          senderRaw.isNotEmpty &&
+          !_isPlaceholderContactName(senderRaw)) {
+        courierNameFromServer ??= _normalizeCourierContactName(senderRaw);
+      }
+      parsed.add({
+        'id': msgId,
+        'sender': isMine ? (senderRaw.isNotEmpty ? senderRaw : 'Anda') : senderRaw,
+        'message': rawMessage,
+        'time': time,
+        'isMine': isMine,
+        'isRead': isMine || (readByKey[key] ?? false),
+      });
+    }
+
+    final beforeSig = existingMsgs
+        .map((m) => '${m['id']}|${m['message']}|${m['time']}|${m['isMine']}')
+        .join(';');
+    final afterSig = parsed
+        .map((m) => '${m['id']}|${m['message']}|${m['time']}|${m['isMine']}')
+        .join(';');
+
+    final contactName = _resolveCourierDisplayName(
+      orderId: order.orderId,
+      preferredName: courierNameFromServer,
+    );
+    final changed = beforeSig != afterSig;
+    if (parsed.isEmpty) {
+      _orderChats.remove(order.orderId);
+    } else {
+      _orderChats[order.orderId] = parsed;
+    }
+
+    if (parsed.isNotEmpty) {
+      final last = parsed.last;
+      final lastMsg = last['isMine'] == true
+          ? 'Anda: ${last['message']}'
+          : last['message'].toString();
+      final hasUnread = parsed.any((m) => m['isMine'] != true && m['isRead'] != true);
+      final existingSummaryIdx = _chats.indexWhere((c) => c.orderId == order.orderId);
+      final summaryNeedsUpdate =
+          changed ||
+          existingSummaryIdx == -1 ||
+          _chats.where((c) => c.orderId == order.orderId).length > 1 ||
+          _chats[existingSummaryIdx].sender != contactName;
+      if (summaryNeedsUpdate) {
+        _upsertOrderThreadSummary(
+          orderId: order.orderId,
+          contactName: contactName,
+          lastMessage: lastMsg,
+          time: last['time']?.toString() ?? 'Baru saja',
+          isRead: !hasUnread,
+        );
+      }
+    }
+
+    if (changed) {
+      try {
+        await _persistOrderChats();
+        await _persistChats();
+      } catch (_) {}
+      if (notifyIfChanged) {
+        chatsNotifier.value++;
+      }
+    }
+    return changed;
+  }
+
+  Future<bool> syncCourierChatsFromRemote({
+    bool notifyIfChanged = true,
+  }) async {
+    await initialize();
+    if (!ApiClient.instance.isEnabled || ApiClient.instance.token == null) {
+      return false;
+    }
+    if (_activeOrders.isEmpty) {
+      await _syncOrdersFromRemote(history: false);
+    }
+    var updated = false;
+    final seenOrderIds = <String>{};
+    for (final order in [..._activeOrders, ..._historyOrders]) {
+      if (!seenOrderIds.add(order.orderId)) continue;
+      final hasCourierStage =
+          (order.assignedDriverName?.isNotEmpty ?? false) ||
+          order.status == 'Menunggu Kurir' ||
+          order.status == 'Kurir Menuju Toko' ||
+          order.status == 'Sedang Diantar' ||
+          _chats.any((c) => c.orderId == order.orderId) ||
+          _orderChats.containsKey(order.orderId);
+      if (!hasCourierStage) continue;
+      final didChange = await _fetchOrderMessagesFromRemote(
+        order,
+        notifyIfChanged: false,
+      );
+      if (didChange) updated = true;
+    }
+    if (updated) {
+      try {
+        await _persistOrderChats();
+        await _persistChats();
+      } catch (_) {}
+      if (notifyIfChanged) {
+        chatsNotifier.value++;
+      }
+    }
+    return updated;
+  }
+
+  List<Map<String, dynamic>> getMessagesForOrderSync(String orderId) {
+    final deletedKeys =
+        _deletedOrderMessageKeys[orderId] ?? const <String>{};
+    final stored = _orderChats[orderId];
+    if (stored != null && stored.isNotEmpty) {
+      return List<Map<String, dynamic>>.from(stored);
+    }
+    final driverThread = DriverRepository().getMessagesForOrderSync(orderId);
+    if (driverThread.isNotEmpty) {
+      final filteredDriver = <Map<String, dynamic>>[];
+      for (var i = 0; i < driverThread.length; i++) {
+        final m = driverThread[i];
+        final msgText = m['message']?.toString() ?? '';
+        final msgTime = m['time']?.toString() ?? '';
+        final msgId = m['id']?.toString() ?? '$i';
+        final key = '$msgId|$msgText|$msgTime';
+        final fallbackKey =
+            'fallback|$msgText|$msgTime|${m['isCourier'] != true}';
+        if (deletedKeys.contains(key) || deletedKeys.contains(fallbackKey)) {
+          continue;
+        }
+        filteredDriver.add({
+          'id': msgId,
+          'sender': m['sender']?.toString() ?? '',
+          'message': msgText,
+          'time': msgTime,
+          'isMine': m['isCourier'] != true,
+          'isRead': true,
+        });
+      }
+      return filteredDriver;
+    }
+    final legacy = _chats.where((c) => c.orderId == orderId).toList().reversed;
+    return [
+      for (final item in legacy)
+        {
+          'id': item.id,
+          'sender': item.sender,
+          'message': item.message.startsWith('Anda: ')
+              ? item.message.substring(6)
+              : item.message,
+          'time': item.time,
+          'isMine': item.message.startsWith('Anda: '),
+          'isRead': item.isRead,
+        },
+    ];
+  }
+
+  Future<List<Map<String, dynamic>>> getMessagesForOrder(
+    String orderId, {
+    bool syncRemote = true,
+  }) async {
     await activateForCurrentUser();
+    if (syncRemote &&
+        ApiClient.instance.isEnabled &&
+        ApiClient.instance.token != null) {
+      final order =
+          _findOrderByIdSync(orderId) ??
+          CustomerOrderModel(
+            orderId: orderId,
+            storeName: '',
+            items: '',
+            totalPrice: 0,
+            status: 'Sedang Diantar',
+            orderTime: '',
+            storeImagePath: '',
+          );
+      await _fetchOrderMessagesFromRemote(order, notifyIfChanged: true);
+    }
+    return getMessagesForOrderSync(orderId);
+  }
+
+  Future<List<CustomerChatModel>> getChats({bool syncRemote = false}) async {
+    await activateForCurrentUser();
+    if (syncRemote) {
+      await syncCourierChatsFromRemote(notifyIfChanged: false);
+    }
     return List.from(_chats);
+  }
+
+  Future<List<CustomerChatThreadModel>> getChatThreads({
+    bool syncRemote = false,
+  }) async {
+    await activateForCurrentUser();
+    if (syncRemote) {
+      await syncCourierChatsFromRemote(notifyIfChanged: false);
+    }
+    final threads = <String, CustomerChatThreadModel>{};
+    for (final chat in _chats) {
+      final orderId = chat.orderId;
+      final hasOrder = orderId != null && orderId.isNotEmpty;
+      final key = hasOrder
+          ? 'order:$orderId'
+          : 'contact:${chat.sender.trim().toLowerCase()}';
+      final order = hasOrder ? _findOrderByIdSync(orderId) : null;
+      final contactName = hasOrder && chat.isCourier
+          ? _resolveCourierDisplayName(
+              orderId: orderId,
+              preferredName: chat.sender,
+            )
+          : chat.sender;
+      final orderMessages = hasOrder ? (_orderChats[orderId] ?? const []) : const [];
+      final unreadFromOrder = orderMessages
+          .where((m) => m['isMine'] != true && m['isRead'] != true)
+          .length;
+
+      final existing = threads[key];
+      if (existing == null) {
+        threads[key] = CustomerChatThreadModel(
+          threadKey: key,
+          contactName: contactName,
+          lastMessage: chat.message,
+          lastTime: chat.time,
+          avatarPath: chat.avatarPath,
+          unreadCount: hasOrder && orderMessages.isNotEmpty
+              ? unreadFromOrder
+              : (chat.isRead ? 0 : 1),
+          isMerchant: chat.isMerchant,
+          isCourier: chat.isCourier,
+          isPromo: chat.isPromo,
+          orderId: orderId,
+          driverId: chat.driverId,
+          chatId: chat.id,
+          orderStatus: order?.status,
+          storeName: order?.storeName,
+        );
+      } else {
+        final nextName = _isPlaceholderContactName(existing.contactName) &&
+                !_isPlaceholderContactName(contactName)
+            ? contactName
+            : existing.contactName;
+        threads[key] = CustomerChatThreadModel(
+          threadKey: key,
+          contactName: nextName,
+          lastMessage: existing.lastMessage,
+          lastTime: existing.lastTime,
+          avatarPath: existing.avatarPath,
+          unreadCount: hasOrder && orderMessages.isNotEmpty
+              ? unreadFromOrder
+              : existing.unreadCount + (chat.isRead ? 0 : 1),
+          isMerchant: existing.isMerchant || chat.isMerchant,
+          isCourier: existing.isCourier || chat.isCourier,
+          isPromo: existing.isPromo || chat.isPromo,
+          orderId: existing.orderId ?? orderId,
+          driverId: existing.driverId ?? chat.driverId,
+          chatId: existing.chatId ?? chat.id,
+          orderStatus: existing.orderStatus ?? order?.status,
+          storeName: existing.storeName ?? order?.storeName,
+        );
+      }
+    }
+    return threads.values.toList();
   }
 
   Future<void> addCourierChatMessage({
@@ -1458,11 +2129,16 @@ class CustomerRepository {
       targetCustomerId: targetCustomerId,
       orderId: orderId,
     );
+    final normalizedName = _resolveCourierDisplayName(
+      orderId: orderId,
+      preferredName: sender,
+    );
+    final nowTime = _formatNowTime();
     final newChat = CustomerChatModel(
       id: 'chat_${DateTime.now().microsecondsSinceEpoch}',
-      sender: sender,
+      sender: normalizedName,
       message: message,
-      time: 'Baru saja',
+      time: nowTime,
       avatarPath: 'assets/images/ahmad_kurir.png',
       isRead: false,
       isCourier: true,
@@ -1471,10 +2147,57 @@ class CustomerRepository {
     );
 
     if (targetOwnerId == _customerOwnerId) {
-      _chats.insert(0, newChat);
+      if (orderId != null && orderId.isNotEmpty) {
+        _orderChats.putIfAbsent(orderId, () => []).add({
+          'id': newChat.id,
+          'sender': normalizedName,
+          'message': message,
+          'time': nowTime,
+          'isMine': false,
+          'isRead': false,
+        });
+        _upsertOrderThreadSummary(
+          orderId: orderId,
+          contactName: normalizedName,
+          lastMessage: message,
+          time: nowTime,
+          isRead: false,
+          driverId: driverId,
+        );
+        try {
+          await _persistOrderChats();
+        } catch (_) {}
+      } else {
+        _chats.insert(0, newChat);
+      }
       await _persistChats();
       chatsNotifier.value++;
       return;
+    }
+
+    final orderChatKey = _userDataKeyFor(targetOwnerId, 'order_chats');
+    if (orderId != null && orderId.isNotEmpty) {
+      final savedMap = await LocalDatabase.instance.readJson(orderChatKey);
+      final targetOrderChats = <String, List<Map<String, dynamic>>>{};
+      if (savedMap is Map) {
+        savedMap.forEach((k, v) {
+          if (v is List) {
+            targetOrderChats[k.toString()] = v
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList();
+          }
+        });
+      }
+      targetOrderChats.putIfAbsent(orderId, () => []).add({
+        'id': newChat.id,
+        'sender': normalizedName,
+        'message': message,
+        'time': nowTime,
+        'isMine': false,
+        'isRead': false,
+      });
+      await LocalDatabase.instance.writeJson(orderChatKey, targetOrderChats);
     }
 
     final key = _userDataKeyFor(targetOwnerId, 'chats');
@@ -1488,6 +2211,9 @@ class CustomerRepository {
               )
               .toList()
         : List<CustomerChatModel>.from(mockCustomerChats);
+    if (orderId != null && orderId.isNotEmpty) {
+      chats.removeWhere((c) => c.orderId == orderId);
+    }
     chats.insert(0, newChat);
     await LocalDatabase.instance.writeJson(
       key,
@@ -1550,6 +2276,129 @@ class CustomerRepository {
     chatsNotifier.value++;
   }
 
+  Future<void> markThreadRead({String? orderId, String? chatId}) async {
+    await initialize();
+    var changed = false;
+    if (orderId != null && orderId.isNotEmpty) {
+      final msgs = _orderChats[orderId];
+      if (msgs != null) {
+        for (final msg in msgs) {
+          if (msg['isMine'] != true && msg['isRead'] != true) {
+            msg['isRead'] = true;
+            changed = true;
+          }
+        }
+      }
+      for (var i = 0; i < _chats.length; i++) {
+        final current = _chats[i];
+        if (current.orderId == orderId && !current.isRead) {
+          _chats[i] = CustomerChatModel(
+            id: current.id,
+            sender: current.sender,
+            message: current.message,
+            time: current.time,
+            avatarPath: current.avatarPath,
+            isRead: true,
+            isMerchant: current.isMerchant,
+            isCourier: current.isCourier,
+            isPromo: current.isPromo,
+            orderId: current.orderId,
+            driverId: current.driverId,
+          );
+          changed = true;
+        }
+      }
+    } else if (chatId != null && chatId.isNotEmpty) {
+      await markChatRead(chatId);
+      return;
+    }
+    if (!changed) return;
+    try {
+      await _persistOrderChats();
+      await _persistChats();
+    } catch (_) {}
+    chatsNotifier.value++;
+  }
+
+  void _recordDeletedMessagesForOrder(String orderId) {
+    final deletedSet = _deletedOrderMessageKeys.putIfAbsent(
+      orderId,
+      () => <String>{},
+    );
+    final sources = [
+      ...(_orderChats[orderId] ?? const <Map<String, dynamic>>[]),
+      ...getMessagesForOrderSync(orderId),
+    ];
+    for (var i = 0; i < sources.length; i++) {
+      final m = sources[i];
+      final msgText = m['message']?.toString() ?? '';
+      final msgTime = m['time']?.toString() ?? '';
+      final msgId = m['id']?.toString() ?? '$i';
+      deletedSet.add('$msgId|$msgText|$msgTime');
+      deletedSet.add('fallback|$msgText|$msgTime|${m['isMine'] == true}');
+    }
+  }
+
+  Future<void> deleteChatThread({
+    String? orderId,
+    String? chatId,
+    String? threadKey,
+  }) async {
+    await activateForCurrentUser();
+    var targetOrderId =
+        (orderId != null && orderId.isNotEmpty) ? orderId : null;
+    if (targetOrderId == null && chatId != null && chatId.isNotEmpty) {
+      for (final c in _chats) {
+        if (c.id == chatId && c.orderId != null && c.orderId!.isNotEmpty) {
+          targetOrderId = c.orderId;
+          break;
+        }
+      }
+    }
+
+    if (targetOrderId != null) {
+      _recordDeletedMessagesForOrder(targetOrderId);
+      _orderChats.remove(targetOrderId);
+      _chats.removeWhere((c) => c.orderId == targetOrderId);
+    } else if (threadKey != null && threadKey.startsWith('contact:')) {
+      final contactKey = threadKey.substring('contact:'.length);
+      _chats.removeWhere(
+        (c) =>
+            (c.orderId == null || c.orderId!.isEmpty) &&
+            c.sender.trim().toLowerCase() == contactKey,
+      );
+    } else if (chatId != null && chatId.isNotEmpty) {
+      _chats.removeWhere((c) => c.id == chatId);
+    }
+
+    try {
+      await _persistOrderChats();
+      await _persistChats();
+      await _persistDeletedChatKeys();
+    } catch (_) {}
+    chatsNotifier.value++;
+  }
+
+  Future<void> clearAllChatThreads() async {
+    await activateForCurrentUser();
+    final orderIds = <String>{
+      ..._orderChats.keys,
+      for (final c in _chats)
+        if (c.orderId != null && c.orderId!.isNotEmpty) c.orderId!,
+    };
+    for (final oid in orderIds) {
+      _recordDeletedMessagesForOrder(oid);
+    }
+    _orderChats.clear();
+    _chats.clear();
+    try {
+      await _persistOrderChats();
+      await _persistChats();
+      await _persistDeletedChatKeys();
+    } catch (_) {}
+    chatsNotifier.value++;
+  }
+
   Future<void> addCustomerReply({
     required String recipientName,
     required String message,
@@ -1561,23 +2410,56 @@ class CustomerRepository {
     await activateForCurrentUser();
     final text = message.trim();
     if (text.isEmpty || !isCourier) return;
-    _chats.insert(
-      0,
-      CustomerChatModel(
-        id: 'reply_${DateTime.now().microsecondsSinceEpoch}',
-        sender: recipientName,
-        message: 'Anda: $text',
-        time: 'Baru saja',
-        avatarPath: 'assets/images/ahmad_kurir.png',
-        isRead: true,
-        isCourier: true,
-        orderId: orderId,
-        driverId: driverId,
-      ),
+    if (ApiClient.instance.isEnabled &&
+        ApiClient.instance.token != null &&
+        orderId != null &&
+        orderId.isNotEmpty) {
+      await ApiClient.instance.post('/orders/$orderId/chat', {'message': text});
+    }
+    final user = AuthRepository().currentUser;
+    final contactName = _resolveCourierDisplayName(
+      orderId: orderId,
+      preferredName: recipientName,
     );
+    final nowTime = _formatNowTime();
+    if (orderId != null && orderId.isNotEmpty) {
+      _orderChats.putIfAbsent(orderId, () => []).add({
+        'id': 'reply_${DateTime.now().microsecondsSinceEpoch}',
+        'sender': user?.name ?? 'Anda',
+        'message': text,
+        'time': nowTime,
+        'isMine': true,
+        'isRead': true,
+      });
+      _upsertOrderThreadSummary(
+        orderId: orderId,
+        contactName: contactName,
+        lastMessage: 'Anda: $text',
+        time: nowTime,
+        isRead: true,
+        driverId: driverId,
+      );
+      try {
+        await _persistOrderChats();
+      } catch (_) {}
+    } else {
+      _chats.insert(
+        0,
+        CustomerChatModel(
+          id: 'reply_${DateTime.now().microsecondsSinceEpoch}',
+          sender: contactName,
+          message: 'Anda: $text',
+          time: nowTime,
+          avatarPath: 'assets/images/ahmad_kurir.png',
+          isRead: true,
+          isCourier: true,
+          orderId: orderId,
+          driverId: driverId,
+        ),
+      );
+    }
     await _persistChats();
     chatsNotifier.value++;
-    final user = AuthRepository().currentUser;
     await DriverRepository().addCustomerReplyForCourier(
       customerName: user?.name ?? 'Pelanggan',
       customerId: user?.id,

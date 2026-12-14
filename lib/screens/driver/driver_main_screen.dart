@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:ui_marirasa/data/driver_repository.dart';
 import 'package:ui_marirasa/presenters/driver/driver_main_presenter.dart';
 import 'package:ui_marirasa/screens/driver/driver_chat_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_earnings_screen.dart';
@@ -6,6 +9,7 @@ import 'package:ui_marirasa/screens/driver/driver_home_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_orders_screen.dart';
 import 'package:ui_marirasa/screens/driver/driver_profile_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
+import 'package:ui_marirasa/utils/auto_refresh_controller.dart';
 
 class DriverMainScreen extends StatefulWidget {
   final int initialIndex;
@@ -22,33 +26,66 @@ class _DriverMainScreenState extends State<DriverMainScreen>
   int _ordersBadgeCount = 0;
   int _chatBadgeCount = 0;
   late final DriverMainPresenter _presenter;
+  late final ValueNotifier<int> _activeTabNotifier;
+  late final AutoRefreshController _autoRefresh;
   late final List<Widget> _screens;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    _activeTabNotifier = ValueNotifier<int>(_currentIndex);
+    _autoRefresh = AutoRefreshController(
+      interval: const Duration(seconds: 10),
+      onRefresh: _onAutoRefresh,
+    )..start();
+    _autoRefresh.setActive(
+      _currentIndex == 0 || _currentIndex == 1 || _currentIndex == 2,
+    );
     _presenter = DriverMainPresenter(initialIndex: widget.initialIndex)
       ..attachView(this);
     _screens = [
-      DriverHomeScreen(onNavigateToOrders: _presenter.openOrders),
-      const DriverOrdersScreen(),
-      const DriverChatScreen(),
-      const DriverEarningsScreen(),
-      DriverProfileScreen(onNavigateToOrders: _presenter.openOrders),
+      DriverHomeScreen(
+        onNavigateToOrders: _presenter.openOrders,
+        activeTabNotifier: _activeTabNotifier,
+      ),
+      DriverOrdersScreen(activeTabNotifier: _activeTabNotifier),
+      DriverChatScreen(activeTabNotifier: _activeTabNotifier),
+      DriverEarningsScreen(activeTabNotifier: _activeTabNotifier),
+      DriverProfileScreen(
+        onNavigateToOrders: _presenter.openOrders,
+        activeTabNotifier: _activeTabNotifier,
+      ),
     ];
     _presenter.initialize();
   }
 
+  Future<void> _onAutoRefresh() async {
+    if (_currentIndex == 0 || _currentIndex == 1) {
+      await DriverRepository().refreshFromRemote(force: true);
+    } else if (_currentIndex == 2) {
+      await DriverRepository().getChatThreads(syncRemote: true);
+    }
+  }
+
   @override
   void dispose() {
+    _autoRefresh.dispose();
+    _activeTabNotifier.dispose();
     _presenter.detachView();
     super.dispose();
   }
 
   @override
   void showSelectedTab(int index) {
-    if (mounted) setState(() => _currentIndex = index);
+    if (mounted) {
+      setState(() => _currentIndex = index);
+      _activeTabNotifier.value = index;
+      _autoRefresh.setActive(index == 0 || index == 1 || index == 2);
+      if (index == 0 || index == 1 || index == 2) {
+        unawaited(_autoRefresh.triggerRefresh());
+      }
+    }
   }
 
   @override

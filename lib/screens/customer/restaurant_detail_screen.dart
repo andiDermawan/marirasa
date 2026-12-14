@@ -79,8 +79,12 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
       backgroundColor: AppColors.white,
       body: Stack(
         children: [
-          CustomScrollView(
-            slivers: [
+          RefreshIndicator(
+            color: AppColors.primary,
+            onRefresh: () => _presenter.loadDetails(showLoading: false),
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
               // Cover Image Header with Back & Actions
               SliverToBoxAdapter(
                 child: Stack(
@@ -488,6 +492,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen>
               else
                 const SliverToBoxAdapter(child: SizedBox(height: 100)),
             ],
+            ),
           ),
 
           // Bottom Floating Cart Bar

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:ui_marirasa/data/api_client.dart';
 import 'package:ui_marirasa/data/auth_repository.dart';
 import 'package:ui_marirasa/data/customer_repository.dart';
 import 'package:ui_marirasa/data/driver_repository.dart';
@@ -19,6 +20,7 @@ class SellerRepository {
   String _currentStoreId = 's1';
   Future<void>? _initialization;
   bool _initialized = false;
+  bool _syncingOrders = false;
   Timer? _tempCloseTimer;
 
   String get currentStoreId => _currentStoreId;
@@ -48,6 +50,7 @@ class SellerRepository {
     _storeProfile = _defaultProfile();
     _initialization = null;
     _initialized = false;
+    _syncingOrders = false;
   }
 
   Future<void> _loadFromDatabase() async {
@@ -328,25 +331,32 @@ class SellerRepository {
   Future<void> activateForCurrentSeller() async {
     await initialize();
     final user = AuthRepository().currentUser;
-    if (user == null || user.role != 'seller' || user.id == _ownerId) return;
-    for (final timers in _orderTimers.values) {
-      for (final timer in timers) {
-        timer.cancel();
+    if (user == null || user.role != 'seller') return;
+    if (user.id != _ownerId) {
+      for (final timers in _orderTimers.values) {
+        for (final timer in timers) {
+          timer.cancel();
+        }
       }
+      _orderTimers.clear();
+      _tempCloseTimer?.cancel();
+      _tempCloseTimer = null;
+      _ownerId = user.id;
+      _currentStoreId = _storeIdFor(_ownerId);
+      await _loadCurrentSellerData();
     }
-    _orderTimers.clear();
-    _tempCloseTimer?.cancel();
-    _tempCloseTimer = null;
-    _ownerId = user.id;
-    _currentStoreId = _storeIdFor(_ownerId);
-    await _loadCurrentSellerData();
-    ordersNotifier.value = _orders.length;
+    if (_canUseSellerApi) {
+      await _syncOrdersFromRemote(notifyIfChanged: false);
+      await _syncMenusFromRemote();
+    }
+    ordersNotifier.value++;
   }
 
   Future<void> ensureStoreForCurrentSeller() async {
     await initialize();
     final user = AuthRepository().currentUser;
     if (user == null || user.role != 'seller') return;
+    if (_canUseSellerApi) return;
     final customerRepository = CustomerRepository();
     if (await customerRepository.hasStore(_currentStoreId)) return;
 
@@ -495,8 +505,26 @@ class SellerRepository {
   }
 
   // Dashboard
-  Future<SellerDashboardSummary> getDashboardSummary() async {
+  Future<SellerDashboardSummary> getDashboardSummary({
+    bool syncRemote = true,
+  }) async {
     await initialize();
+    double? remoteTodayRevenue;
+    if (syncRemote && _canUseSellerApi) {
+      await _syncOrdersFromRemote(notifyIfChanged: false);
+      final dashRes = await ApiClient.instance.get('/seller/dashboard');
+      if (dashRes != null && dashRes['statusCode'] == 200) {
+        final data = dashRes['data'] as Map<String, dynamic>?;
+        final remoteName = data?['storeName']?.toString() ?? '';
+        if (remoteName.isNotEmpty && remoteName != _storeProfile.name) {
+          _storeProfile.name = remoteName;
+          try {
+            await _persistProfile();
+          } catch (_) {}
+        }
+        remoteTodayRevenue = (data?['todayRevenue'] as num?)?.toDouble();
+      }
+    }
     final now = DateTime.now();
     final todayOrders = _orders
         .where(
@@ -506,9 +534,11 @@ class SellerRepository {
               order.createdAt.day == now.day,
         )
         .toList();
-    final todayRevenue = todayOrders
-        .where((order) => order.status == 'Selesai')
-        .fold<double>(0, (sum, order) => sum + order.totalPrice);
+    final todayRevenue =
+        remoteTodayRevenue ??
+        todayOrders
+            .where((order) => order.status == 'Selesai')
+            .fold<double>(0, (sum, order) => sum + order.totalPrice);
     final store = await CustomerRepository().getStoreById(_currentStoreId);
     return SellerDashboardSummary(
       storeName: _storeProfile.name,
@@ -524,12 +554,106 @@ class SellerRepository {
     );
   }
 
+  bool get _canUseSellerApi =>
+      ApiClient.instance.isEnabled &&
+      ApiClient.instance.token != null &&
+      AuthRepository().currentUser?.role == 'seller';
+
+  String _ordersSignature(List<OrderModel> orders) => orders
+      .map((o) => '${o.orderId}|${o.status}|${o.totalPrice}|${o.items.length}')
+      .join(';');
+
+  Future<void> _syncMenusFromRemote() async {
+    if (!_canUseSellerApi) return;
+    final res = await ApiClient.instance.get('/seller/menus');
+    if (res == null || res['statusCode'] != 200) return;
+    final list = (res['data'] as Map<String, dynamic>)['menus'];
+    if (list is! List) return;
+    _menus = list
+        .map(
+          (entry) => ModelCodec.menuFromJson(
+            Map<String, dynamic>.from(entry as Map),
+          ),
+        )
+        .toList();
+    try {
+      await _persistMenus();
+    } catch (_) {}
+  }
+
+  Future<bool> _syncOrdersFromRemote({bool notifyIfChanged = true}) async {
+    if (!_canUseSellerApi || _syncingOrders) return false;
+    _syncingOrders = true;
+    try {
+      final res = await ApiClient.instance.get('/seller/orders');
+      if (res == null || res['statusCode'] != 200) return false;
+      final list = (res['data'] as Map<String, dynamic>)['orders'];
+      if (list is! List) return false;
+      final now = DateTime.now();
+      final parsed = <OrderModel>[];
+      for (var i = 0; i < list.length; i++) {
+        final raw = Map<String, dynamic>.from(list[i] as Map);
+        if ((raw['storeId']?.toString() ?? '').isEmpty) {
+          raw['storeId'] = _currentStoreId;
+        }
+        if ((raw['createdAt']?.toString() ?? '').isEmpty) {
+          raw['createdAt'] = now
+              .subtract(Duration(seconds: i))
+              .toIso8601String();
+        }
+        parsed.add(ModelCodec.sellerOrderFromJson(raw));
+      }
+      final beforeSig = _ordersSignature(_orders);
+      final afterSig = _ordersSignature(parsed);
+      _orders = parsed;
+      try {
+        await _persistOrders();
+      } catch (_) {}
+      if (notifyIfChanged && beforeSig != afterSig) {
+        ordersNotifier.value++;
+      }
+      return beforeSig != afterSig;
+    } finally {
+      _syncingOrders = false;
+    }
+  }
+
+  Future<bool> refreshOrdersFromRemote() async {
+    await initialize();
+    return _syncOrdersFromRemote(notifyIfChanged: true);
+  }
+
+  Future<void> refreshMenusFromRemote() async {
+    await initialize();
+    await _syncMenusFromRemote();
+  }
+
+  Future<StoreProfileData> refreshProfileFromRemote() async {
+    await initialize();
+    if (_canUseSellerApi) {
+      final res = await ApiClient.instance.get('/seller/dashboard');
+      if (res != null && res['statusCode'] == 200) {
+        final name =
+            (res['data'] as Map<String, dynamic>?)?['storeName']?.toString() ??
+            '';
+        if (name.isNotEmpty && name != _storeProfile.name) {
+          _storeProfile.name = name;
+          try {
+            await _persistProfile();
+          } catch (_) {}
+        }
+      }
+    }
+    return _storeProfile;
+  }
+
   // Menus
   Future<List<MenuModel>> getMenus({
     String category = 'Semua',
     String query = '',
   }) async {
     await initialize();
+    await _syncMenusFromRemote();
     return _menus.where((m) {
       final matchCategory = category == 'Semua' || m.category == category;
       final matchSearch = m.name.toLowerCase().contains(query.toLowerCase());
@@ -539,13 +663,39 @@ class SellerRepository {
 
   Future<void> addMenu(MenuModel menu) async {
     await initialize();
-    _menus.insert(0, menu);
-    await _persistMenus();
+    if (_canUseSellerApi) {
+      await ApiClient.instance.post('/seller/menus', {
+        'name': menu.name,
+        'price': menu.price,
+        'category': menu.category,
+        'description': menu.description,
+        'stock': menu.stock,
+        'is_preorder': menu.isPreOrder,
+        'preorder_eta': menu.preOrderEta,
+        'image_path': menu.imagePath,
+      });
+      await _syncMenusFromRemote();
+    } else {
+      _menus.insert(0, menu);
+      await _persistMenus();
+    }
     await CustomerRepository().applySellerMenu(menu);
   }
 
   Future<void> updateMenu(MenuModel updated) async {
     await initialize();
+    if (_canUseSellerApi) {
+      await ApiClient.instance.put('/seller/menus/${updated.id}', {
+        'name': updated.name,
+        'price': updated.price,
+        'description': updated.description,
+        'stock': updated.stock,
+        'is_available': updated.isAvailable,
+        'is_preorder': updated.isPreOrder,
+        'preorder_eta': updated.preOrderEta,
+        'is_favorite': updated.isFavorite,
+      });
+    }
     final index = _menus.indexWhere((m) => m.id == updated.id);
     if (index != -1) {
       _menus[index] = updated;
@@ -556,6 +706,9 @@ class SellerRepository {
 
   Future<void> deleteMenu(String id) async {
     await initialize();
+    if (_canUseSellerApi) {
+      await ApiClient.instance.delete('/seller/menus/$id');
+    }
     _menus.removeWhere((m) => m.id == id);
     await _persistMenus();
     await CustomerRepository().removeSellerMenu(id);
@@ -566,6 +719,11 @@ class SellerRepository {
     final index = _menus.indexWhere((m) => m.id == id);
     if (index != -1) {
       _menus[index].isAvailable = !_menus[index].isAvailable;
+      if (_canUseSellerApi) {
+        await ApiClient.instance.put('/seller/menus/$id', {
+          'is_available': _menus[index].isAvailable,
+        });
+      }
       await _persistMenus();
       await CustomerRepository().applySellerMenu(_menus[index]);
     }
@@ -576,6 +734,11 @@ class SellerRepository {
     final index = _menus.indexWhere((m) => m.id == id);
     if (index != -1) {
       _menus[index].isFavorite = !_menus[index].isFavorite;
+      if (_canUseSellerApi) {
+        await ApiClient.instance.put('/seller/menus/$id', {
+          'is_favorite': _menus[index].isFavorite,
+        });
+      }
       await _persistMenus();
     }
   }
@@ -627,8 +790,14 @@ class SellerRepository {
     );
   }
 
-  Future<List<OrderModel>> getOrdersByStatus(String status) async {
+  Future<List<OrderModel>> getOrdersByStatus(
+    String status, {
+    bool syncRemote = true,
+  }) async {
     await initialize();
+    if (syncRemote) {
+      await _syncOrdersFromRemote(notifyIfChanged: false);
+    }
     if (status == 'Semua') return List.from(_orders);
     return _orders.where((o) => o.status == status).toList();
   }
@@ -646,6 +815,11 @@ class SellerRepository {
 
   Future<void> updateOrderStatus(String orderId, String newStatus) async {
     await initialize();
+    if (_canUseSellerApi) {
+      await ApiClient.instance.post('/seller/orders/$orderId/status', {
+        'status': newStatus,
+      });
+    }
     final index = _orders.indexWhere((o) => o.orderId == orderId);
     if (index != -1) {
       _orders[index].status = newStatus;
@@ -762,6 +936,11 @@ class SellerRepository {
 
   Future<void> rejectOrder(String orderId) async {
     await initialize();
+    if (_canUseSellerApi) {
+      await ApiClient.instance.post('/seller/orders/$orderId/status', {
+        'status': 'Ditolak',
+      });
+    }
     final index = _orders.indexWhere((o) => o.orderId == orderId);
     if (index != -1) {
       _cancelOrderTimers(orderId);
@@ -777,8 +956,14 @@ class SellerRepository {
   }
 
   // Reports
-  Future<SellerSalesReport> getSalesReport(String period) async {
+  Future<SellerSalesReport> getSalesReport(
+    String period, {
+    bool syncRemote = true,
+  }) async {
     await initialize();
+    if (syncRemote) {
+      await _syncOrdersFromRemote(notifyIfChanged: false);
+    }
     final now = DateTime.now();
     final interval = _reportInterval(period, now);
     final includedOrders = _orders
@@ -859,6 +1044,19 @@ class SellerRepository {
   // Seller Payouts
   Future<List<Map<String, dynamic>>> getPayoutHistory() async {
     await initialize();
+    if (_canUseSellerApi) {
+      final res = await ApiClient.instance.get('/seller/payouts');
+      if (res != null && res['statusCode'] == 200) {
+        final list = (res['data'] as Map<String, dynamic>)['payouts'];
+        if (list is List) {
+          final remote = list
+              .map((entry) => Map<String, dynamic>.from(entry as Map))
+              .toList();
+          await LocalDatabase.instance.writeJson(_dataKey('payouts'), remote);
+          return remote;
+        }
+      }
+    }
     final saved = await LocalDatabase.instance.readJson(_dataKey('payouts'));
     if (saved is! List) return [];
     return saved
@@ -868,6 +1066,16 @@ class SellerRepository {
 
   Future<double> getWithdrawableBalance() async {
     await initialize();
+    if (_canUseSellerApi) {
+      final res = await ApiClient.instance.get('/seller/payouts');
+      if (res != null && res['statusCode'] == 200) {
+        final remoteBalance =
+            ((res['data'] as Map<String, dynamic>)['withdrawableBalance']
+                    as num?)
+                ?.toDouble();
+        if (remoteBalance != null) return remoteBalance;
+      }
+    }
     final completedTotal = _orders
         .where((o) => o.status == 'Selesai')
         .fold<double>(0, (sum, o) => sum + o.totalPrice);
@@ -889,6 +1097,16 @@ class SellerRepository {
     final balance = await getWithdrawableBalance();
     if (amount > balance + 0.0001) return false;
 
+    if (_canUseSellerApi) {
+      final res = await ApiClient.instance.post('/seller/payouts', {
+        'amount': amount,
+        'destination': dest,
+      });
+      if (res != null && res['statusCode'] != 201 && res['statusCode'] != 200) {
+        return false;
+      }
+    }
+
     final payouts = await getPayoutHistory();
     final now = DateTime.now();
     payouts.insert(0, {
@@ -904,6 +1122,16 @@ class SellerRepository {
 
   Future<void> updateStoreProfile(StoreProfileData data) async {
     await initialize();
+    if (_canUseSellerApi) {
+      await ApiClient.instance.put('/seller/store', {
+        'name': data.name,
+        'description': data.description,
+        'address': data.address,
+        'phone': data.phone,
+        'is_open': data.isOpen,
+        'is_halal_certified': data.isHalalCertified,
+      });
+    }
     if (data.isOpen) {
       data
         ..temporaryCloseUntil = null

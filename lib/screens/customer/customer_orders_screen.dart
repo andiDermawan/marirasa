@@ -1,15 +1,18 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:ui_marirasa/data/customer_repository.dart';
 import 'package:ui_marirasa/data/driver_repository.dart';
 import 'package:ui_marirasa/models/customer_models.dart';
 import 'package:ui_marirasa/presenters/customer/customer_orders_presenter.dart';
+import 'package:ui_marirasa/screens/customer/customer_chat_room_screen.dart';
 import 'package:ui_marirasa/screens/customer/delivery_checkout_screen.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/utils/formatters.dart';
 import 'package:ui_marirasa/widgets/app_image.dart';
 
 class CustomerOrdersScreen extends StatefulWidget {
-  const CustomerOrdersScreen({super.key});
+  final ValueListenable<int>? activeTabNotifier;
+
+  const CustomerOrdersScreen({super.key, this.activeTabNotifier});
 
   @override
   State<CustomerOrdersScreen> createState() => _CustomerOrdersScreenState();
@@ -30,10 +33,18 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen>
     _tabController = TabController(length: 2, vsync: this);
     _presenter = CustomerOrdersPresenter()..attachView(this);
     _presenter.loadOrders();
+    widget.activeTabNotifier?.addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    if (widget.activeTabNotifier?.value == 1) {
+      _presenter.loadOrders(showLoading: false, syncRemote: true);
+    }
   }
 
   @override
   void dispose() {
+    widget.activeTabNotifier?.removeListener(_onTabChanged);
     _presenter.detachView();
     _tabController.dispose();
     super.dispose();
@@ -196,49 +207,60 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen>
     List<CustomerOrderModel> orders, {
     required bool isHistory,
   }) {
-    if (orders.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.receipt_long_outlined,
-              size: 64,
-              color: AppColors.textLight,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              isHistory
-                  ? 'Belum ada riwayat pesanan'
-                  : 'Tidak ada pesanan aktif',
-              style: const TextStyle(color: AppColors.textGrey, fontSize: 15),
-            ),
-          ],
-        ),
-      );
-    }
-
     return RefreshIndicator(
       color: AppColors.primary,
-      onRefresh: () => _presenter.loadOrders(),
-      child: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: orders.length,
-        itemBuilder: (context, index) {
-          final order = orders[index];
-          final isDone = order.status.toLowerCase().contains('selesai');
-          final isCancelled = order.status.toLowerCase().contains('dibatalkan');
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: _buildCustomerOrderCard(
-              order: order,
-              isDone: isDone,
-              isCancelled: isCancelled,
+      onRefresh: () =>
+          _presenter.loadOrders(showLoading: false, syncRemote: true),
+      child: orders.isEmpty
+          ? LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: SizedBox(
+                  height: constraints.maxHeight,
+                  child: Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.receipt_long_outlined,
+                          size: 64,
+                          color: AppColors.textLight,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          isHistory
+                              ? 'Belum ada riwayat pesanan'
+                              : 'Tidak ada pesanan aktif',
+                          style: const TextStyle(
+                            color: AppColors.textGrey,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.all(16),
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: orders.length,
+              itemBuilder: (context, index) {
+                final order = orders[index];
+                final isDone = order.status.toLowerCase().contains('selesai');
+                final isCancelled =
+                    order.status.toLowerCase().contains('dibatalkan');
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: _buildCustomerOrderCard(
+                    order: order,
+                    isDone: isDone,
+                    isCancelled: isCancelled,
+                  ),
+                );
+              },
             ),
-          );
-        },
-      ),
     );
   }
 
@@ -584,8 +606,11 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen>
               order.orderId,
             );
             final courierName =
-                delivery?.assignedDriverName ?? 'Mencari Kurir MariRasa...';
+                order.assignedDriverName ??
+                delivery?.assignedDriverName ??
+                'Mencari Kurir MariRasa...';
             final courierVehicle =
+                order.assignedVehicleInfo ??
                 delivery?.assignedVehicleInfo ??
                 'Menunggu kurir di sekitar toko';
 
@@ -1103,54 +1128,20 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen>
     required String courierName,
     String? driverId,
   }) {
-    final msgCtrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          'Chat $courierName',
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+    final normalizedName = courierName.startsWith('Mencari Kurir')
+        ? 'Kurir MariRasa'
+        : courierName;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CustomerChatRoomScreen(
+          contactName: normalizedName,
+          orderId: orderId,
+          driverId: driverId,
+          isCourier: true,
         ),
-        content: TextField(
-          controller: msgCtrl,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            hintText: 'Tulis pesan untuk kurir (mis. patokan rumah)...',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final text = msgCtrl.text.trim();
-              if (text.isEmpty) return;
-              await CustomerRepository().addCustomerReply(
-                recipientName: '$courierName (Kurir)',
-                message: text,
-                isCourier: true,
-                orderId: orderId,
-                driverId: driverId,
-              );
-              if (!ctx.mounted || !mounted) return;
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Pesan terkirim ke kurir'),
-                  backgroundColor: AppColors.green,
-                ),
-              );
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-            child: const Text('Kirim', style: TextStyle(color: Colors.white)),
-          ),
-        ],
       ),
-    ).whenComplete(msgCtrl.dispose);
+    );
   }
 
   Widget _buildTimelineStep({

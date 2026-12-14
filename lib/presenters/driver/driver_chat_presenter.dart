@@ -19,12 +19,15 @@ class DriverChatPresenter extends BasePresenter<DriverChatView> {
     _driverRepo.deliveriesNotifier.addListener(_onChanged);
   }
 
-  void _onChanged() => loadThreads();
+  void _onChanged() => loadThreads(showLoading: false, syncRemote: false);
 
-  Future<void> loadThreads() async {
-    view?.showLoading();
-    _allThreads = await _driverRepo.getChatThreads();
-    view?.hideLoading();
+  Future<void> loadThreads({
+    bool showLoading = true,
+    bool syncRemote = false,
+  }) async {
+    if (showLoading) view?.showLoading();
+    _allThreads = await _driverRepo.getChatThreads(syncRemote: syncRemote);
+    if (showLoading) view?.hideLoading();
     searchThreads(_currentQuery);
   }
 
@@ -42,6 +45,14 @@ class DriverChatPresenter extends BasePresenter<DriverChatView> {
           t.lastMessage.toLowerCase().contains(trimmed);
     }).toList();
     view?.showThreads(filtered);
+  }
+
+  Future<void> deleteThread(DriverChatThreadModel thread) async {
+    await _driverRepo.deleteChatThread(thread.orderId);
+  }
+
+  Future<void> clearAllThreads() async {
+    await _driverRepo.clearAllChatThreads();
   }
 
   @override

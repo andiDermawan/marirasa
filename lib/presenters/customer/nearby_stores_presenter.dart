@@ -20,13 +20,13 @@ class NearbyStoresPresenter extends BasePresenter<NearbyStoresView> {
     this.searchQuery = '',
   }) : _customerRepo = customerRepo ?? CustomerRepository();
 
-  Future<void> loadStores() async {
-    view?.showLoading();
+  Future<void> loadStores({bool showLoading = true}) async {
+    if (showLoading) view?.showLoading();
     final stores = await _customerRepo.getNearbyStores(
       filter: selectedFilter,
       query: searchQuery,
     );
-    view?.hideLoading();
+    if (showLoading) view?.hideLoading();
     view?.showFilters(filters, selectedFilter);
     view?.showStores(stores);
   }

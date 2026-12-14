@@ -18,6 +18,11 @@ class StoreProfilePresenter extends BasePresenter<StoreProfileView> {
     view?.showProfileData(profile);
   }
 
+  Future<void> refreshProfile() async {
+    final profile = await _sellerRepo.refreshProfileFromRemote();
+    view?.showProfileData(profile);
+  }
+
   Future<void> updateStoreInfo({
     required String name,
     required String category,

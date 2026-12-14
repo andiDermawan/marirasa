@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ui_marirasa/theme/app_theme.dart';
 import 'package:ui_marirasa/models/models.dart';
@@ -8,7 +9,9 @@ import 'package:ui_marirasa/presenters/seller/menu_presenter.dart';
 import 'package:ui_marirasa/utils/formatters.dart';
 
 class MenuScreen extends StatefulWidget {
-  const MenuScreen({super.key});
+  final ValueListenable<int>? activeTabNotifier;
+
+  const MenuScreen({super.key, this.activeTabNotifier});
 
   @override
   State<MenuScreen> createState() => _MenuScreenState();
@@ -26,10 +29,18 @@ class _MenuScreenState extends State<MenuScreen> implements MenuView {
     super.initState();
     _presenter = MenuPresenter()..attachView(this);
     _presenter.loadMenus();
+    widget.activeTabNotifier?.addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    if (widget.activeTabNotifier?.value == 2) {
+      _presenter.loadMenus(showLoading: false);
+    }
   }
 
   @override
   void dispose() {
+    widget.activeTabNotifier?.removeListener(_onTabChanged);
     _presenter.detachView();
     super.dispose();
   }
@@ -170,41 +181,56 @@ class _MenuScreenState extends State<MenuScreen> implements MenuView {
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-                : _menus.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Tidak ada menu',
-                          style: TextStyle(color: AppColors.textGrey),
-                        ),
-                      )
-                    : GridView.builder(
-                        padding: const EdgeInsets.all(16),
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          childAspectRatio: 0.75,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                        ),
-                        itemCount: _menus.length,
-                        itemBuilder: (context, index) {
-                          final menu = _menus[index];
-                          return _MenuCard(
-                            menu: menu,
-                            onFavTap: () {
-                              _presenter.toggleFavorite(menu.id);
-                            },
-                            onUpdateTap: () async {
-                              await Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => UpdateMenuScreen(menu: menu),
+                : RefreshIndicator(
+                    color: AppColors.primary,
+                    onRefresh: () => _presenter.loadMenus(showLoading: false),
+                    child: _menus.isEmpty
+                        ? LayoutBuilder(
+                            builder: (context, constraints) => SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              child: SizedBox(
+                                height: constraints.maxHeight,
+                                child: const Center(
+                                  child: Text(
+                                    'Tidak ada menu',
+                                    style: TextStyle(color: AppColors.textGrey),
+                                  ),
                                 ),
+                              ),
+                            ),
+                          )
+                        : GridView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.all(16),
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  childAspectRatio: 0.75,
+                                  crossAxisSpacing: 12,
+                                  mainAxisSpacing: 12,
+                                ),
+                            itemCount: _menus.length,
+                            itemBuilder: (context, index) {
+                              final menu = _menus[index];
+                              return _MenuCard(
+                                menu: menu,
+                                onFavTap: () {
+                                  _presenter.toggleFavorite(menu.id);
+                                },
+                                onUpdateTap: () async {
+                                  await Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          UpdateMenuScreen(menu: menu),
+                                    ),
+                                  );
+                                  _presenter.loadMenus();
+                                },
                               );
-                              _presenter.loadMenus();
                             },
-                          );
-                        },
-                      ),
+                          ),
+                  ),
           ),
         ],
       ),
